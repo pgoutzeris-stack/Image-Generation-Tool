@@ -495,6 +495,27 @@
   .reference-action.has-reference .reference-action-copy span { color: #15803d; }
 
   .reference-actions.hidden { display: none; }
+  .custom-option.is-placeholder { opacity: .55; cursor: default; }
+  .custom-option.is-placeholder .option-header { cursor: default; }
+  .style-soon-pill { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; background:#e2e8f0; color:#475569; font-size:.62rem; font-weight:700; vertical-align:middle; }
+  .mockup-input { display: none; margin-top: 12px; }
+  .mockup-input.visible { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mockup-field-label { display:block; font-size:.78rem; font-weight:600; color: var(--muted); margin-bottom: 6px; }
+  .mockup-input .custom-select-trigger { gap: 8px; }
+  .mockup-input .custom-select-trigger .selected-text { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mockup-opt { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 10px; padding: 8px 12px !important; cursor: pointer; }
+  .mockup-opt-logo { width: 56px; height: 26px; object-fit: contain; flex-shrink: 0; }
+  .mockup-opt-thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+  .mockup-opt-name { font-size: .85rem; }
+  .mockup-sel-logo { width: 42px; height: 20px; object-fit: contain; flex-shrink: 0; }
+  .mockup-sel-thumb { width: 30px; height: 22px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+  .kunde-andere { grid-column: 1 / -1; }
+  .kunde-andere.hidden { display: none; }
+  .kunde-andere input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: .85rem; box-sizing: border-box; }
+  .mockup-vorschau { grid-column: 1 / -1; border-radius: 8px; overflow: hidden; height: 160px; background: var(--brand-light); }
+  .mockup-vorschau.hidden { display: none; }
+  .mockup-vorschau img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  body.mockup-mode .card-top { height: auto; min-height: 500px; }
   .portrait-input { display: none; margin-top: 12px; }
   .portrait-input.visible { display: block; }
   .portrait-input .drop-zone { position: relative; min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -898,8 +919,9 @@
   .badge-openai { background: #0f172a; }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.8"></script>
-  <script src="assets/master-styles.js?v=20261123a"></script>
+  <script src="assets/master-styles.js?v=20261201a"></script>
   <script src="assets/style-previews.js?v=20261123c"></script>
+  <script src="assets/kunden.js?v=20261201a"></script>
   <script>window.ROOTS_TOKENLESS_EMBED = window.parent !== window && new URLSearchParams(window.location.search).get('authBroker') === 'v1';</script>
 <script src="https://pgoutzeris-stack.github.io/ROOTS_Intranet/roots-user-bridge.js?v=20260728-identity-guard-v1"></script>
 </head>
@@ -1240,6 +1262,30 @@
               <span id="logo-reference-label">Keine ausgewählt</span>
             </span>
           </button>
+        </div>
+        <div id="mockup-input" class="mockup-input">
+          <div>
+            <span class="mockup-field-label">Kunde</span>
+            <div id="dd-kunde" class="custom-select-wrapper">
+              <div class="custom-select-trigger" onclick="toggleDropdown('dd-kunde', event)">
+                <span class="selected-text" id="kunde-sel">Kunde wählen</span>
+                <i class="fa-solid fa-chevron-down arrow"></i>
+              </div>
+              <div class="custom-options" id="kunde-list"></div>
+            </div>
+          </div>
+          <div>
+            <span class="mockup-field-label">Mock-up</span>
+            <div id="dd-mockup" class="custom-select-wrapper">
+              <div class="custom-select-trigger" onclick="toggleDropdown('dd-mockup', event)">
+                <span class="selected-text" id="mockup-sel">Frei wählen lassen</span>
+                <i class="fa-solid fa-chevron-down arrow"></i>
+              </div>
+              <div class="custom-options" id="mockup-arten"></div>
+            </div>
+          </div>
+          <div id="kunde-andere" class="kunde-andere hidden"><input type="text" id="kunde-andere-name" placeholder="Name des Kunden oder der Marke"></div>
+          <div id="mockup-vorschau" class="mockup-vorschau hidden"><img alt=""></div>
         </div>
         <div id="portrait-input" class="portrait-input">
           <div id="portrait-person-field" class="portrait-field hidden">
@@ -1842,6 +1888,8 @@
 
   function updatePortraitMode() {
     const active = isPortraitMode();
+    document.getElementById('mockup-input')?.classList.toggle('visible', isMockupMode());
+    document.body.classList.toggle('mockup-mode', isMockupMode());
     document.getElementById('portrait-input')?.classList.toggle('visible', active);
     document.querySelector('.reference-actions')?.classList.toggle('hidden', active);
     document.body.classList.toggle('portrait-mode', active);
@@ -1944,7 +1992,7 @@
     if (!container) return;
     container.innerHTML = '';
 
-    const STYLE_GROUPS = ['ROOTS', 'Beiersdorf', 'LIDL', 'Sonstige'];
+    const STYLE_GROUPS = ['ROOTS', 'LinkedIn (Privat)', 'BAUHAUS', 'Beiersdorf', 'LIDL', 'Sonstige'];
     const ordered = STYLE_GROUPS.flatMap(group => styleOptions
       .map((opt, index) => ({ opt, index }))
       .filter(({ opt }) => (opt.group || 'Sonstige') === group));
@@ -1961,6 +2009,12 @@
       const div = document.createElement('div');
       div.className = 'custom-option' + (opt.id === currentStyleValue ? ' selected' : '');
       div.dataset.id = opt.id;
+      if (opt.placeholder) {
+        div.classList.add('is-placeholder');
+        div.innerHTML = `<div class="option-header"><span class="option-text">${escapeStyleHtml(opt.name)} <span class="style-soon-pill">Folgt</span></span></div>`;
+        container.appendChild(div);
+        return;
+      }
 
       const isCustom = opt.id !== 'custom';
 
@@ -2067,6 +2121,101 @@
     document.getElementById('history-detail-panel')?.classList.add('open');
   };
 
+  // ===== Kunden und Mock-ups =====
+  let gewaehlteKundeId = null;
+  let gewaehlteMockupArt = null;
+  const kundenLogoCache = {};
+
+  function isMockupMode() { return currentStyleValue === 'master-mockup'; }
+
+  function gewaehlterKunde() {
+    if (gewaehlteKundeId === 'andere') {
+      const name = document.getElementById('kunde-andere-name')?.value.trim();
+      return name ? { id: 'andere', name } : null;
+    }
+    return (window.ROOTS_KUNDEN || []).find(k => k.id === gewaehlteKundeId) || null;
+  }
+
+  // Kundenwissen fuer jeden Stil: wird ein Kunde im Prompt genannt, erfaehrt die
+  // KI, welche Firma gemeint ist. Im Mock-up kommen Kunde und Mock-up-Art dazu.
+  function anreichernPrompt(text, styleOpt) {
+    const teile = [String(text || '')];
+    const kunden = (window.ROOTS_KUNDEN || []).filter(k => k.match.test(text || ''));
+    const mockKunde = isMockupMode() ? gewaehlterKunde() : null;
+    if (mockKunde?.kontext && !kunden.includes(mockKunde)) kunden.push(mockKunde);
+    if (kunden.length) {
+      teile.push('KUNDENWISSEN (ROOTS-Kunden, verbindlich für die Zuordnung): ' + kunden.map(k => k.kontext).join(' '));
+    }
+    if (mockKunde) {
+      teile.push(`KUNDE DIESES MOCK-UPS: ${mockKunde.name}${mockKunde.branche ? ` (${mockKunde.branche})` : ''}. Zeige die echte Marke ${mockKunde.name}${mockKunde.logo ? ', das mitgelieferte Logo ist die verbindliche Logoreferenz' : ''}.`);
+      const art = (window.ROOTS_MOCKUP_ARTEN || []).find(a => a.id === gewaehlteMockupArt);
+      if (art) teile.push(`MOCK-UP-ART (verbindlich): ${art.name}. ${art.szene} Erzeuge genau dieses eine Motiv, keine Konzeptübersicht und keine Collage.`);
+      else teile.push('Erzeuge genau ein fertiges Mock-up-Motiv, keine Konzeptübersicht und keine Collage.');
+    }
+    return teile.join('\n\n').slice(0, 6000);
+  }
+
+  async function kundenLogoReferenz() {
+    const kunde = gewaehlterKunde();
+    if (!kunde?.logo) return null;
+    if (kundenLogoCache[kunde.logo]) return kundenLogoCache[kunde.logo];
+    const blob = await (await fetch(kunde.logo)).blob();
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Kundenlogo konnte nicht gelesen werden.'));
+      reader.readAsDataURL(blob);
+    });
+    kundenLogoCache[kunde.logo] = { data: String(dataUrl).split(',')[1], mimeType: 'image/png' };
+    return kundenLogoCache[kunde.logo];
+  }
+
+  function renderMockupInput() {
+    const liste = document.getElementById('kunde-list');
+    const arten = document.getElementById('mockup-arten');
+    if (!liste || !arten) return;
+    const kunden = window.ROOTS_KUNDEN || [];
+    const mockups = window.ROOTS_MOCKUP_ARTEN || [];
+    liste.innerHTML = kunden.map(k =>
+      `<div class="custom-option mockup-opt${k.id === gewaehlteKundeId ? ' selected' : ''}" data-kunde="${k.id}"><img class="mockup-opt-logo" src="${k.logo}" alt=""><span class="mockup-opt-name">${escapeStyleHtml(k.name)}</span></div>`
+    ).join('') + `<div class="custom-option mockup-opt${gewaehlteKundeId === 'andere' ? ' selected' : ''}" data-kunde="andere"><span class="mockup-opt-logo" style="display:flex;align-items:center;justify-content:center;color:var(--muted)"><i class="fa-solid fa-pen"></i></span><span class="mockup-opt-name">Anderer Kunde</span></div>`;
+    arten.innerHTML = `<div class="custom-option mockup-opt${!gewaehlteMockupArt ? ' selected' : ''}" data-art=""><span class="mockup-opt-thumb" style="display:flex;align-items:center;justify-content:center;background:var(--brand-light);color:var(--brand)"><i class="fa-solid fa-wand-magic-sparkles"></i></span><span class="mockup-opt-name">Frei wählen lassen</span></div>`
+      + mockups.map(a =>
+      `<div class="custom-option mockup-opt${a.id === gewaehlteMockupArt ? ' selected' : ''}" data-art="${a.id}"><img class="mockup-opt-thumb" src="${a.vorschau}" alt=""><span class="mockup-opt-name">${escapeStyleHtml(a.name)}</span></div>`
+    ).join('');
+    const k = kunden.find(x => x.id === gewaehlteKundeId);
+    const kSel = document.getElementById('kunde-sel');
+    if (kSel) kSel.innerHTML = k ? `<img class="mockup-sel-logo" src="${k.logo}" alt="">${escapeStyleHtml(k.name)}` : (gewaehlteKundeId === 'andere' ? 'Anderer Kunde' : 'Kunde wählen');
+    const art = mockups.find(x => x.id === gewaehlteMockupArt);
+    const mSel = document.getElementById('mockup-sel');
+    if (mSel) mSel.innerHTML = art ? `<img class="mockup-sel-thumb" src="${art.vorschau}" alt="">${escapeStyleHtml(art.name)}` : 'Frei wählen lassen';
+    const vorschau = document.getElementById('mockup-vorschau');
+    if (vorschau) {
+      vorschau.classList.toggle('hidden', !art);
+      if (art) vorschau.querySelector('img').src = art.vorschau;
+    }
+    document.getElementById('kunde-andere')?.classList.toggle('hidden', gewaehlteKundeId !== 'andere');
+  }
+
+  document.addEventListener('click', (e) => {
+    const kunde = e.target.closest?.('[data-kunde]');
+    if (kunde) {
+      gewaehlteKundeId = kunde.dataset.kunde;
+      document.getElementById('dd-kunde')?.classList.remove('open');
+      renderMockupInput();
+      if (gewaehlteKundeId === 'andere') document.getElementById('kunde-andere-name')?.focus();
+      return;
+    }
+    const art = e.target.closest?.('[data-art]');
+    if (art) {
+      gewaehlteMockupArt = art.dataset.art || null;
+      document.getElementById('dd-mockup')?.classList.remove('open');
+      renderMockupInput();
+    }
+  });
+  document.addEventListener('DOMContentLoaded', renderMockupInput);
+  if (document.readyState !== 'loading') setTimeout(renderMockupInput, 0);
+
   function selectStyleOption(id, e) {
     if (e) e.stopPropagation();
     const wrapper = document.getElementById('style-dropdown');
@@ -2074,6 +2223,7 @@
     const selected = wrapper.querySelector(`[data-id="${id}"]`);
     if (selected) selected.classList.add('selected');
     const opt = styleOptions.find(o => o.id === id);
+    if (opt?.placeholder) return;
     if (opt) {
       currentStyleValue = opt.id;
       document.getElementById('selected-style-text').textContent = opt.name;
@@ -2569,6 +2719,7 @@ FINAL CONSTRAINTS:
 * no unnatural anatomy` },
     // Masterprompts sind feste Stile: Gestaltung kommt vom Stil, der Auftrag liefert Thema und Motiv.
     ...(window.ROOTS_MASTER_STYLES || []).map(style => ({ ...style, strict: true })),
+    { id: 'bauhaus-stil', name: 'BAUHAUS Stil', group: 'BAUHAUS', placeholder: true, prompt: '' },
     { id: "photo", name: "Fotorealistisch", prompt: "Photorealistic, high quality, 8k, DSLR" },
     { id: "anime", name: "Anime / Manga", prompt: "Anime / Manga Style, vibrant colors, clean lines" },
     { id: "watercolor", name: "Aquarell Malerei", prompt: "Watercolor painting, expressive brushstrokes" },
@@ -2969,12 +3120,15 @@ FINAL CONSTRAINTS:
             ? styleOpt.teamRefs.filter(r => r.id !== teamMember?.id).slice(0, 3).map(r => r.path)
             : (styleOpt?.seriesRefs?.length ? styleOpt.seriesRefs : []);
           const styleRefSend = styleReference ? await fitImageToBudget(styleReference.data, styleReference.mimeType, 150000) : null;
-          const logoRefSend = logoReference ? await fitImageToBudget(logoReference.data, logoReference.mimeType, 100000, true) : null;
+          const kundenLogo = !logoReference && isMockupMode() ? await kundenLogoReferenz() : null;
+          const logoRefSend = logoReference
+            ? await fitImageToBudget(logoReference.data, logoReference.mimeType, 100000, true)
+            : (kundenLogo ? await fitImageToBudget(kundenLogo.data, kundenLogo.mimeType, 100000, true) : null);
 
           const result = await callImageFunction('generate_image', {
             modelId: model.id,
             modelLabel: model.label,
-            promptText,
+            promptText: anreichernPrompt(promptText, styleOpt),
             stylePrompt,
             aspect,
             styleId: currentStyleValue || '',
@@ -2982,7 +3136,7 @@ FINAL CONSTRAINTS:
             styleReferenceMimeType: styleRefSend?.mimeType || null,
             logoReferenceData: logoRefSend?.data || null,
             logoReferenceMimeType: logoRefSend?.mimeType || null,
-            logoPlacement: logoReference ? logoPlacement : null,
+            logoPlacement: logoReference ? logoPlacement : (logoRefSend ? 'integrated' : null),
             inputImages,
             inputImagePaths,
             clothingImage,
@@ -3112,6 +3266,11 @@ FINAL CONSTRAINTS:
       }
     }
 
+    if (isMockupMode()) {
+      const kunde = gewaehlterKunde();
+      if (!kunde) { toast('Bitte einen Kunden wählen oder eintragen.', 'error'); return; }
+      if (prompts.length === 0) prompts.push(`Mock-up für ${kunde.name}.`);
+    }
     if (prompts.length === 0) {
       toast('Bitte mindestens einen Prompt eingeben.', 'error');
       return;
