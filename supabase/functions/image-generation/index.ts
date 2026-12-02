@@ -39,6 +39,21 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+/**
+ * Fehlendes Guthaben beim Anbieter konkret benennen statt "nicht erreichbar"
+ * oder roher Anbietertexte. Leer, wenn es kein Guthabenfehler ist.
+ */
+function guthabenFehler(anbieter: "google" | "openai" | "perplexity", status: number, text: string): string {
+  const t = String(text || "");
+  const istGuthaben = status === 402
+    || /insufficient[_ ]quota|insufficient (balance|credits?|funds)|billing|spending cap|spend cap|out of credits|credit balance|payment required|prepayment|exceeded your current quota/i.test(t);
+  if (!istGuthaben) return "";
+  const name = anbieter === "google" ? "Google (Gemini, Nano Banana)" : anbieter === "openai" ? "OpenAI (GPT Image)" : "Perplexity";
+  const rat = anbieter === "google" ? " Bitte GPT Image 2.6 Sunburst wählen oder das Google-Guthaben aufladen."
+    : anbieter === "openai" ? " Bitte Nano Banana wählen oder das OpenAI-Guthaben aufladen." : " Bitte das Perplexity-Guthaben aufladen.";
+  return `${name} hat kein Guthaben mehr${status ? ` (HTTP ${status})` : ""}.${rat}`;
+}
+
 function errorResponse(message: string, status = 400) {
   return jsonResponse({ error: { message } }, status);
 }
@@ -503,8 +518,10 @@ async function handleRequest(req: Request): Promise<Response> {
     // Gemini nicht verfuegbar (z. B. HTTP 402, Google-Konto ohne Guthaben):
     // dieselbe Pruefung mit GPT-5.4 und Claude Sonnet ueber Perplexity.
     let pruefModell = "gemini-2.5-flash-lite";
+    const ausfaelle: string[] = [];
     if (!verdict || typeof verdict.roots_mark !== "boolean") {
       verdict = null;
+      ausfaelle.push(!apiKey ? "Gemini: kein Google-Schlüssel" : guthabenFehler("google", checkRes.status, checkText) ? `Gemini: kein Guthaben (HTTP ${checkRes.status})` : `Gemini: HTTP ${checkRes.status}`);
       const { data: pplxKey } = await admin.schema("shared").rpc("get_api_key", { p_key_name: "perplexity_api_key" });
       for (const ersatz of ["openai/gpt-5.4", "anthropic/claude-sonnet-5-5"]) {
         if (!pplxKey || verdict) break;
@@ -522,6 +539,9 @@ async function handleRequest(req: Request): Promise<Response> {
             signal: AbortSignal.timeout(40_000),
           });
           const roh = await antwort.json().catch(() => null) as Record<string, any> | null;
+          if (!antwort.ok) {
+            ausfaelle.push(`${ersatz.split("/").pop()}: ${guthabenFehler("perplexity", antwort.status, JSON.stringify(roh || {})) ? "kein Perplexity-Guthaben" : "HTTP " + antwort.status} (HTTP ${antwort.status})`);
+          }
           const textTeile: string[] = [];
           for (const item of Array.isArray(roh?.output) ? roh!.output : []) {
             for (const teil of Array.isArray(item?.content) ? item.content : []) if (typeof teil?.text === "string") textTeile.push(teil.text);
@@ -535,7 +555,7 @@ async function handleRequest(req: Request): Promise<Response> {
     }
     // Keine Pruefung erreichbar: Bild trotzdem ausliefern und als ungeprueft
     // kennzeichnen, statt es zu verwerfen.
-    if (!verdict) verdict = { roots_mark: false, reason: "CI-Prüfung nicht erreichbar, Bild ungeprüft übernommen", ungeprueft: true };
+    if (!verdict) verdict = { roots_mark: false, reason: `CI-Prüfung nicht möglich (${ausfaelle.join("; ") || "keine Antwort"}), Bild ungeprüft übernommen`, ungeprueft: true };
     verdict.pruefmodell = pruefModell;
     // Verstoß ist nur ein vom Modell gezeichnetes ROOTS-Zeichen; Fremdmarken sind erlaubt.
     const ok = verdict.roots_mark === false;
@@ -628,7 +648,11 @@ async function handleRequest(req: Request): Promise<Response> {
       _openaiUsage: nutzung,
     };
     await logUsage("generate_image", modelId, parsedResponse, ergebnis.ok, start, ergebnis.ok ? 1 : 0, ergebnis.ok ? undefined : `http_${ergebnis.status}`);
-    if (!ergebnis.ok) return errorResponse(`OpenAI: ${ergebnis.fehler}`, ergebnis.status === 429 ? 429 : 502);
+    if (!ergebnis.ok) {
+      const guthaben = guthabenFehler("openai", ergebnis.status, ergebnis.fehler);
+      if (guthaben) return errorResponse(guthaben, 402);
+      return errorResponse(`OpenAI: ${ergebnis.fehler}`, ergebnis.status === 429 ? 429 : 502);
+    }
     const kosten = costFromUsage(modelId, parsedResponse);
     const previewPath = String(body.previewPath ?? "");
     if (serviceMode && /^previews\/[a-z0-9-]+\/[1-4]\.(png|jpg)$/.test(previewPath)) {
@@ -759,6 +783,8 @@ async function handleRequest(req: Request): Promise<Response> {
     parsedResponse._costUsd = costFromUsage(modelId, parsedResponse);
     return jsonResponse(parsedResponse);
   }
+  const googleGuthaben = guthabenFehler("google", googleRes.status, responseText);
+  if (googleGuthaben) return errorResponse(googleGuthaben, 402);
   return new Response(responseText, {
     status: googleRes.status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
