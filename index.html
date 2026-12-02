@@ -1347,8 +1347,6 @@
               <div class="custom-option" onclick="setModelOpt('gpt26f', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/openai.svg" alt="">GPT Image 2.6 Flare</span></div>
               <div class="custom-option" onclick="setModelOpt('gpt2', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/openai.svg" alt="">GPT Image 2</span></div>
               <div class="custom-option" onclick="setModelOpt('nbpro', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/googlegemini.svg" alt="">Nano Banana Pro <span class="model-tag model-tag--pro">PRO</span></span></div>
-              <div class="custom-option" onclick="setModelOpt('nb2', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/googlegemini.svg" alt="">Nano Banana 2</span></div>
-              <div class="custom-option" onclick="setModelOpt('nb1', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/googlegemini.svg" alt="">Nano Banana 1</span></div>
               <div class="custom-option" onclick="setModelOpt('auto', event)"><span class="option-text"><i class="fa-solid fa-wand-magic-sparkles model-ico model-ico--fa"></i>Auto <span style="font-size:.7rem;color:#94a3b8">empfohlen</span></span></div>
             </div>
           </div>
@@ -3613,7 +3611,7 @@ FINAL CONSTRAINTS:
     }
 
     if (data.model_id) {
-      const modeMap = { 'gemini-3-pro-image':'nbpro', 'gemini-3.1-flash-image':'nb2', 'gemini-2.5-flash-image':'nb1', 'gpt-image-2.6-sunburst':'gpt26s', 'gpt-image-2.6-flare':'gpt26f', 'gpt-image-2':'gpt2' };
+      const modeMap = { 'gemini-3-pro-image':'nbpro', 'gemini-3.1-flash-image':'nbpro', 'gemini-2.5-flash-image':'nbpro', 'gpt-image-2.6-sunburst':'gpt26s', 'gpt-image-2.6-flare':'gpt26f', 'gpt-image-2':'gpt2' };
       const modeVal = modeMap[data.model_id] || 'gpt26s';
       const modelSelect = document.getElementById('sel-model');
       if (modelSelect) modelSelect.value = modeVal;
