@@ -2410,6 +2410,11 @@
     if (e && e.currentTarget) e.currentTarget.classList.add('selected');
     wrapper.classList.remove('open');
   };
+  // Die CI-Pruefung sucht falsche ROOTS-Zeichen. Sinn hat sie nur bei
+  // ROOTS-Stilen; private LinkedIn-Visuals und Kundenstile zeigen kein ROOTS-Logo.
+  function brauchtCiPruefung(styleOpt) {
+    return Boolean(styleOpt?.ciCheck && (styleOpt.rootsLogo || /roots/i.test(String(styleOpt.group || ''))));
+  }
   const RETRYABLE_KEYWORDS = [
     'resource', 'overloaded', 'rate', 'quota', 'limit', 'capacity',
     'demand', 'busy', 'try again', 'unavailable', 'internal', 'backend',
@@ -3140,12 +3145,12 @@ FINAL CONSTRAINTS:
             styleStrict: Boolean(styleOpt?.strict),
             styleConflicts: styleOpt?.strict ? await conflictsFor(styleOpt, promptText) : [],
             priorCostUsd: costSoFar,
-            deferHistory: Boolean(styleOpt?.ciCheck)
+            deferHistory: brauchtCiPruefung(styleOpt)
           });
 
           costSoFar += Number(result?.raw?._costUsd) || 0;
 
-          if (result?.imageData && styleOpt?.ciCheck && !batchCancelled) {
+          if (result?.imageData && brauchtCiPruefung(styleOpt) && !batchCancelled) {
             const rawMime = result.mimeType || 'image/png';
             let finalData = result.imageData;
             let finalMime = rawMime;
