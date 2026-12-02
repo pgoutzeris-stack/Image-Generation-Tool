@@ -627,11 +627,6 @@
     padding: 5px 0;
   }
   .active-log-text { flex: 1; word-break: break-all; }
-  .active-log-spinner {
-    width: 14px; height: 14px; border: 2px solid rgba(32, 110, 251, 0.3);
-    border-top-color: var(--brand); border-radius: 50%;
-    animation: active-spin 0.7s linear infinite; flex-shrink: 0;
-  }
   @keyframes active-spin { to { transform: rotate(360deg); } }
 
   .progress-bar-wrap {
@@ -924,6 +919,7 @@
   <script src="assets/kunden.js?v=20261201a"></script>
   <script>window.ROOTS_TOKENLESS_EMBED = window.parent !== window && new URLSearchParams(window.location.search).get('authBroker') === 'v1';</script>
 <script src="/ROOTS_Intranet/roots-user-bridge.js?v=20261201-domain"></script>
+  <link rel="stylesheet" href="/ROOTS_Intranet/roots-loader.css?v=1">
 </head>
 <body>
 
@@ -2857,7 +2853,7 @@ FINAL CONSTRAINTS:
     }
 
     entry.innerHTML = `
-      ${showSpinner ? '<div class="active-log-spinner"></div>' : ''}
+      ${showSpinner ? '<span class="roots-spinner" style="font-size:14px;flex-shrink:0"></span>' : ''}
       <span class="active-log-text">${initialText}</span>
     `;
     container.appendChild(entry);
@@ -3311,7 +3307,7 @@ FINAL CONSTRAINTS:
       item.id = `gallery-item-${i}`;
       item.innerHTML = `
         <div class="status-overlay loading">
-          <div class="active-log-spinner" style="width:24px;height:24px;border-width:3px;"></div>
+          <span class="roots-spinner" style="font-size:24px"></span>
           <span>Warte...</span>
         </div>
         <div class="img-number">${i + 1}</div>
