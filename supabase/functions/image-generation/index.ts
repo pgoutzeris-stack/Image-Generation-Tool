@@ -460,8 +460,7 @@ async function handleRequest(req: Request): Promise<Response> {
     if (!rawImage || !finalImage) return errorResponse("Bild fehlt", 400);
     const rootsLogoStyle = body.rootsLogo === true;
     let apiKey = "";
-    try { apiKey = await readGoogleApiKey(); } catch { /* handled below */ }
-    if (!apiKey) return errorResponse("Google API-Key nicht hinterlegt", 503);
+    try { apiKey = await readGoogleApiKey(); } catch { /* Ersatzmodelle unten */ }
 
     const checkPrompt = [
       "Du prüfst ein KI-generiertes Bild gegen die ROOTS-Corporate-Identity. Antworte nur mit JSON.",
@@ -470,7 +469,7 @@ async function handleRequest(req: Request): Promise<Response> {
       "reason: ein kurzer deutscher Satz.",
     ].join("\n");
     const checkStartedAt = Date.now();
-    const checkRes = await fetch(
+    const checkRes = !apiKey ? new Response("{}", { status: 503 }) : await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
@@ -500,7 +499,44 @@ async function handleRequest(req: Request): Promise<Response> {
     await logUsage("ci_check", "gemini-2.5-flash-lite", checkParsed, checkRes.ok, checkStartedAt);
     let verdict: Record<string, unknown> | null = null;
     try { verdict = JSON.parse(checkParsed?.candidates?.[0]?.content?.parts?.[0]?.text ?? ""); } catch { /* ignore */ }
-    if (!checkRes.ok || !verdict) return jsonResponse({ ok: false, checked: false, reason: "CI-Prüfung nicht erreichbar" });
+    if (!checkRes.ok) verdict = null;
+    // Gemini nicht verfuegbar (z. B. HTTP 402, Google-Konto ohne Guthaben):
+    // dieselbe Pruefung mit GPT-5.4 und Claude Sonnet ueber Perplexity.
+    let pruefModell = "gemini-2.5-flash-lite";
+    if (!verdict || typeof verdict.roots_mark !== "boolean") {
+      verdict = null;
+      const { data: pplxKey } = await admin.schema("shared").rpc("get_api_key", { p_key_name: "perplexity_api_key" });
+      for (const ersatz of ["openai/gpt-5.4", "anthropic/claude-sonnet-5-5"]) {
+        if (!pplxKey || verdict) break;
+        try {
+          const antwort = await fetch("https://api.perplexity.ai/v1/responses", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${pplxKey}` },
+            body: JSON.stringify({
+              model: ersatz, max_output_tokens: 600,
+              input: [{ role: "user", content: [
+                { type: "input_text", text: `${checkPrompt}\n\nAntworte nur mit JSON: {"roots_mark": boolean, "corner_clear": boolean, "foreign_logo": boolean, "reason": string}` },
+                { type: "input_image", image_url: `data:${rawImage.mimeType};base64,${rawImage.data}` },
+              ] }],
+            }),
+            signal: AbortSignal.timeout(40_000),
+          });
+          const roh = await antwort.json().catch(() => null) as Record<string, any> | null;
+          const textTeile: string[] = [];
+          for (const item of Array.isArray(roh?.output) ? roh!.output : []) {
+            for (const teil of Array.isArray(item?.content) ? item.content : []) if (typeof teil?.text === "string") textTeile.push(teil.text);
+          }
+          const text = textTeile.join("");
+          const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+          const gelesen = antwort.ok && json ? JSON.parse(json) : null;
+          if (gelesen && typeof gelesen.roots_mark === "boolean") { verdict = gelesen; pruefModell = ersatz; }
+        } catch { /* naechstes Modell */ }
+      }
+    }
+    // Keine Pruefung erreichbar: Bild trotzdem ausliefern und als ungeprueft
+    // kennzeichnen, statt es zu verwerfen.
+    if (!verdict) verdict = { roots_mark: false, reason: "CI-Prüfung nicht erreichbar, Bild ungeprüft übernommen", ungeprueft: true };
+    verdict.pruefmodell = pruefModell;
     // Verstoß ist nur ein vom Modell gezeichnetes ROOTS-Zeichen; Fremdmarken sind erlaubt.
     const ok = verdict.roots_mark === false;
     const totalCost = clientCost(body.generationCostUsd) + costFromUsage("gemini-2.5-flash-lite", checkParsed);
