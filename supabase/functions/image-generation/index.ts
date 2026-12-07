@@ -1,5 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2.110.8";
+import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
+
+// Vorgerenderte AI-Plakette (418x200, Navy 72 %, Stern #8FB6FD), wie im Browser.
+const KI_PLAKETTE_PNG = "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";
 import { istOpenaiBildModell, openaiBild, openaiBildKostenUsd, OPENAI_BILD_PREISE } from "./openai-bild.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -244,7 +248,7 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   const action = String(body.action ?? "");
-  if (serviceMode && action !== "generate_image") return errorResponse("Aktion nicht erlaubt", 403);
+  if (serviceMode && action !== "generate_image" && action !== "ki_kennzeichen_nachziehen") return errorResponse("Aktion nicht erlaubt", 403);
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
   });
@@ -462,69 +466,115 @@ async function handleRequest(req: Request): Promise<Response> {
     return jsonResponse({ conflicts, checked: true });
   }
 
+  // EU AI Act Art. 50: koennte das Bild fuer ein echtes Foto gehalten werden?
+  const fotorealPruefen = async (bild: { data: string; mimeType: string }) => {
+      const frage = [
+        "Du prüfst ein KI-generiertes Bild für die Kennzeichnungspflicht nach EU AI Act. Antworte nur mit JSON.",
+        "fotorealistisch: true, wenn ein Betrachter das Bild für ein echtes Foto halten könnte (Fotografie, Produktfoto, Porträt, realistische Szene, auch mit Text oder Logo).",
+        "false bei klar erkennbarer Illustration, Grafik, Icon, Comic, 3D-Render im Spielzeugstil, Diagramm oder Malerei.",
+        "grund: ein kurzer deutscher Satz.",
+      ].join("\n");
+      let urteil: Record<string, unknown> | null = null;
+      let modell = "gemini-2.5-flash-lite";
+      let googleKey = "";
+      try { googleKey = await readGoogleApiKey(); } catch { /* Ersatz unten */ }
+      if (googleKey) {
+        const start = Date.now();
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(googleKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: frage }, { inlineData: bild }] }],
+            generationConfig: {
+              temperature: 0, responseMimeType: "application/json",
+              responseSchema: { type: "OBJECT", properties: { fotorealistisch: { type: "BOOLEAN" }, grund: { type: "STRING" } }, required: ["fotorealistisch", "grund"] },
+            },
+          }),
+          signal: AbortSignal.timeout(30_000),
+        }).catch(() => null);
+        const roh = res ? await res.json().catch(() => ({})) as Record<string, any> : {};
+        if (res) await logUsage("ki_kennzeichen", "gemini-2.5-flash-lite", roh, res.ok, start);
+        try { if (res?.ok) urteil = JSON.parse(roh?.candidates?.[0]?.content?.parts?.[0]?.text ?? ""); } catch { /* Ersatz */ }
+      }
+      if (!urteil || typeof urteil.fotorealistisch !== "boolean") {
+        urteil = null;
+        const { data: pplxKey } = await admin.schema("shared").rpc("get_api_key", { p_key_name: "perplexity_api_key" });
+        if (pplxKey) {
+          try {
+            const antwort = await fetch("https://api.perplexity.ai/v1/responses", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${pplxKey}` },
+              body: JSON.stringify({
+                model: "openai/gpt-5.4", max_output_tokens: 300,
+                input: [{ role: "user", content: [
+                  { type: "input_text", text: `${frage}\n\nAntworte nur mit JSON: {"fotorealistisch": boolean, "grund": string}` },
+                  { type: "input_image", image_url: `data:${bild.mimeType};base64,${bild.data}` },
+                ] }],
+              }),
+              signal: AbortSignal.timeout(40_000),
+            });
+            const roh = await antwort.json().catch(() => null) as Record<string, any> | null;
+            const text = (Array.isArray(roh?.output) ? roh!.output : []).flatMap((o: any) => Array.isArray(o?.content) ? o.content : []).map((t: any) => typeof t?.text === "string" ? t.text : "").join("");
+            const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+            const gelesen = antwort.ok && json ? JSON.parse(json) : null;
+            if (gelesen && typeof gelesen.fotorealistisch === "boolean") { urteil = gelesen; modell = "openai/gpt-5.4"; }
+          } catch { /* ungeprueft */ }
+        }
+      }
+      return urteil ? { ...urteil, modell } as Record<string, unknown> : null;
+  };
+
   if (action === "ki_kennzeichen_pruefen") {
-    // EU AI Act Art. 50: Prueft, ob ein KI-Bild fuer ein echtes Foto gehalten
-    // werden koennte. Erst Gemini Flash-Lite, dann GPT-5.4 ueber Perplexity.
     let bild;
     try { bild = readReference(body, "imageData", "mimeType"); } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Bild ist ungültig.", 400);
     }
     if (!bild) return errorResponse("Bild fehlt", 400);
-    const frage = [
-      "Du prüfst ein KI-generiertes Bild für die Kennzeichnungspflicht nach EU AI Act. Antworte nur mit JSON.",
-      "fotorealistisch: true, wenn ein Betrachter das Bild für ein echtes Foto halten könnte (Fotografie, Produktfoto, Porträt, realistische Szene, auch mit Text oder Logo).",
-      "false bei klar erkennbarer Illustration, Grafik, Icon, Comic, 3D-Render im Spielzeugstil, Diagramm oder Malerei.",
-      "grund: ein kurzer deutscher Satz.",
-    ].join("\n");
-    let urteil: Record<string, unknown> | null = null;
-    let modell = "gemini-2.5-flash-lite";
-    let googleKey = "";
-    try { googleKey = await readGoogleApiKey(); } catch { /* Ersatz unten */ }
-    if (googleKey) {
-      const start = Date.now();
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(googleKey)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: frage }, { inlineData: bild }] }],
-          generationConfig: {
-            temperature: 0, responseMimeType: "application/json",
-            responseSchema: { type: "OBJECT", properties: { fotorealistisch: { type: "BOOLEAN" }, grund: { type: "STRING" } }, required: ["fotorealistisch", "grund"] },
-          },
-        }),
-        signal: AbortSignal.timeout(30_000),
-      }).catch(() => null);
-      const roh = res ? await res.json().catch(() => ({})) as Record<string, any> : {};
-      if (res) await logUsage("ki_kennzeichen", "gemini-2.5-flash-lite", roh, res.ok, start);
-      try { if (res?.ok) urteil = JSON.parse(roh?.candidates?.[0]?.content?.parts?.[0]?.text ?? ""); } catch { /* Ersatz */ }
-    }
-    if (!urteil || typeof urteil.fotorealistisch !== "boolean") {
-      urteil = null;
-      const { data: pplxKey } = await admin.schema("shared").rpc("get_api_key", { p_key_name: "perplexity_api_key" });
-      if (pplxKey) {
-        try {
-          const antwort = await fetch("https://api.perplexity.ai/v1/responses", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${pplxKey}` },
-            body: JSON.stringify({
-              model: "openai/gpt-5.4", max_output_tokens: 300,
-              input: [{ role: "user", content: [
-                { type: "input_text", text: `${frage}\n\nAntworte nur mit JSON: {"fotorealistisch": boolean, "grund": string}` },
-                { type: "input_image", image_url: `data:${bild.mimeType};base64,${bild.data}` },
-              ] }],
-            }),
-            signal: AbortSignal.timeout(40_000),
-          });
-          const roh = await antwort.json().catch(() => null) as Record<string, any> | null;
-          const text = (Array.isArray(roh?.output) ? roh!.output : []).flatMap((o: any) => Array.isArray(o?.content) ? o.content : []).map((t: any) => typeof t?.text === "string" ? t.text : "").join("");
-          const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-          const gelesen = antwort.ok && json ? JSON.parse(json) : null;
-          if (gelesen && typeof gelesen.fotorealistisch === "boolean") { urteil = gelesen; modell = "openai/gpt-5.4"; }
-        } catch { /* ungeprueft */ }
-      }
-    }
+    const urteil = await fotorealPruefen(bild);
     if (!urteil) return jsonResponse({ geprueft: false, fotorealistisch: false, grund: "Prüfung nicht erreichbar" });
-    return jsonResponse({ geprueft: true, fotorealistisch: urteil.fotorealistisch === true, grund: String(urteil.grund ?? "").slice(0, 200), modell });
+    return jsonResponse({ geprueft: true, fotorealistisch: urteil.fotorealistisch === true, grund: String(urteil.grund ?? "").slice(0, 200), modell: urteil.modell });
+  }
+
+  // Rueckwirkend: alte Verlaufsbilder pruefen und fotorealistische kennzeichnen.
+  // Nur per Betriebs-Secret, in kleinen Paketen (Free-Plan, Festplattendurchsatz).
+  if (action === "ki_kennzeichen_nachziehen") {
+    const paket = Math.max(1, Math.min(8, Number(body.limit) || 4));
+    const { data: zeilen, error: lesefehler } = await admin.from("image_gen_history")
+      .select("id, style_id, image_data, mime_type").is("ki_kennzeichen", null).order("created_at", { ascending: true }).limit(paket);
+    if (lesefehler) return errorResponse(lesefehler.message, 500);
+    const ergebnisse: Record<string, unknown>[] = [];
+    for (const z of zeilen || []) {
+      const mime = String(z.mime_type || "image/png");
+      const daten = String(z.image_data || "");
+      let kenn: Record<string, unknown>;
+      if (/photo|foto|dslr|realist|portr[aä]t|team/i.test(String(z.style_id || ""))) kenn = { an: true, quelle: "Bildstil", grund: `Stil ${z.style_id}` };
+      else {
+        const u = daten ? await fotorealPruefen({ data: daten, mimeType: mime }).catch(() => null) : null;
+        kenn = u ? { an: u.fotorealistisch === true, quelle: "KI-Prüfung", grund: String(u.grund ?? "").slice(0, 200) } : { an: false, quelle: "ungeprüft", grund: "Prüfung nicht erreichbar" };
+      }
+      const update: Record<string, unknown> = { ki_kennzeichen: kenn };
+      if (kenn.an && daten) {
+        try {
+          const img = await Image.decode(Uint8Array.from(atob(daten), (c) => c.charCodeAt(0)));
+          const kurz = Math.min(img.width, img.height);
+          const h = Math.max(20, Math.round(kurz * 0.042));
+          const rand = Math.round(kurz * 0.03);
+          const plakette = (await Image.decode(Uint8Array.from(atob(KI_PLAKETTE_PNG), (c) => c.charCodeAt(0)))).resize(Image.RESIZE_AUTO, h);
+          img.composite(plakette, rand, img.height - rand - h);
+          const roh = mime === "image/png" ? await img.encode(1) : await img.encodeJPEG(90);
+          let bin = "";
+          for (let i = 0; i < roh.length; i += 0x8000) bin += String.fromCharCode(...roh.subarray(i, i + 0x8000));
+          update.image_data = btoa(bin);
+          update.mime_type = mime === "image/png" ? "image/png" : "image/jpeg";
+        } catch (e) {
+          kenn.an = false; kenn.quelle = "fehler"; kenn.grund = e instanceof Error ? e.message.slice(0, 120) : "Bild unlesbar";
+        }
+      }
+      const { error: schreibfehler } = await admin.from("image_gen_history").update(update).eq("id", z.id);
+      ergebnisse.push({ id: z.id, ...kenn, gespeichert: !schreibfehler });
+    }
+    const { count } = await admin.from("image_gen_history").select("id", { count: "exact", head: true }).is("ki_kennzeichen", null);
+    return jsonResponse({ bearbeitet: ergebnisse, offen: count ?? null });
   }
 
   if (action === "finalize_image") {
