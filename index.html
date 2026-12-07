@@ -343,6 +343,15 @@
     text-decoration: none; letter-spacing: 0.3px;
     box-shadow: 0 2px 5px rgba(0,0,0,0.15);
   }
+  .btn-ki-kenn {
+    position: absolute; top: 8px; right: 8px;
+    background: rgba(0,22,62,.72); color: #fff; border: none; border-radius: 999px;
+    padding: 6px 11px; font: 700 0.74rem 'Circular Std', -apple-system, sans-serif; cursor: pointer;
+    display: flex; align-items: center; gap: 5px; letter-spacing: .3px;
+  }
+  .btn-ki-kenn .stern { color: #8FB6FD; }
+  .btn-ki-kenn.aus { background: rgba(255,255,255,.9); color: #00163e; text-decoration: line-through; }
+  .btn-ki-kenn.aus .stern { color: #206efb; }
   .btn-dl-single:hover { 
     box-shadow: 0 8px 20px rgba(0,0,0,0.3); 
     transform: scale(1.03); 
@@ -2413,6 +2422,55 @@
   function brauchtCiPruefung(styleOpt) {
     return Boolean(styleOpt?.ciCheck && (styleOpt.rootsLogo || /roots/i.test(String(styleOpt.group || ''))));
   }
+  // EU AI Act Art. 50: fotorealistische KI-Bilder tragen eine sichtbare Kennzeichnung.
+  function stilWirktFotorealistisch(styleOpt) {
+    if (!styleOpt) return false;
+    return /photo|foto|dslr|realist|kamera|camera|objektiv|\blens\b|portr[aä]t/i.test(`${styleOpt.name || ''} ${styleOpt.prompt || ''}`);
+  }
+  // Kleine Plakette unten links: Navy halbtransparent, weißer Text, Stern in Hellblau.
+  async function setzeKiKennzeichen(base64, mimeType) {
+    const bild = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Bild konnte nicht gelesen werden.'));
+      img.src = `data:${mimeType};base64,${base64}`;
+    });
+    try { await document.fonts?.load("700 40px 'Circular Std'"); } catch (e) {}
+    const canvas = document.createElement('canvas');
+    canvas.width = bild.naturalWidth;
+    canvas.height = bild.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bild, 0, 0);
+    const W = canvas.width, H = canvas.height;
+    const h = Math.max(20, Math.round(Math.min(W, H) * 0.042));
+    const rand = Math.round(Math.min(W, H) * 0.03);
+    const schrift = Math.round(h * 0.52);
+    ctx.font = `700 ${schrift}px 'Circular Std', -apple-system, 'Helvetica Neue', Arial, sans-serif`;
+    const stern = '\u2726', text = 'AI', luecke = schrift * 0.32;
+    const breiteStern = ctx.measureText(stern).width, breiteText = ctx.measureText(text).width;
+    const w = Math.round(h * 0.5 + breiteStern + luecke + breiteText + h * 0.5);
+    const x = rand, y = H - rand - h;
+    ctx.fillStyle = 'rgba(0, 22, 62, 0.72)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, h / 2); else ctx.rect(x, y, w, h);
+    ctx.fill();
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#8FB6FD';
+    ctx.fillText(stern, x + h * 0.5, y + h / 2 + 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(text, x + h * 0.5 + breiteStern + luecke, y + h / 2 + 1);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+  async function kiKennzeichenEntscheiden(styleOpt, data, mimeType) {
+    if (stilWirktFotorealistisch(styleOpt)) return { an: true, quelle: 'Bildstil', grund: `Stil ${styleOpt.name || ''} ist fotografisch` };
+    try {
+      const probe = await fitImageToBudget(data, mimeType, 90000, false, 768);
+      const r = await callImageFunction('ki_kennzeichen_pruefen', { imageData: probe.data, mimeType: probe.mimeType });
+      return { an: Boolean(r?.fotorealistisch), quelle: r?.geprueft ? 'KI-Prüfung' : 'ungeprüft', grund: r?.grund || '' };
+    } catch (e) {
+      return { an: false, quelle: 'ungeprüft', grund: e?.message || 'Prüfung nicht erreichbar' };
+    }
+  }
   const RETRYABLE_KEYWORDS = [
     'resource', 'overloaded', 'rate', 'quota', 'limit', 'capacity',
     'demand', 'busy', 'try again', 'unavailable', 'internal', 'backend',
@@ -3194,10 +3252,16 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
             styleStrict: Boolean(styleOpt?.strict),
             styleConflicts: styleOpt?.strict ? await conflictsFor(styleOpt, promptText) : [],
             priorCostUsd: costSoFar,
-            deferHistory: brauchtCiPruefung(styleOpt)
+            deferHistory: true
           });
 
           costSoFar += Number(result?.raw?._costUsd) || 0;
+
+          let kiKenn = null;
+          if (result?.imageData && !batchCancelled) {
+            updateActiveLog(activeLog, `Bild ${idx}/${total} · KI-Kennzeichnung prüfen…`);
+            kiKenn = await kiKennzeichenEntscheiden(styleOpt, result.imageData, result.mimeType || 'image/png');
+          }
 
           if (result?.imageData && brauchtCiPruefung(styleOpt) && !batchCancelled) {
             const rawMime = result.mimeType || 'image/png';
@@ -3210,6 +3274,8 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
                 finalData = await compositeRootsLogo(result.imageData, rawMime);
                 finalMime = 'image/png';
               }
+              result.ohneKennzeichen = { data: finalData, mimeType: finalMime };
+              if (kiKenn?.an) { finalData = await setzeKiKennzeichen(finalData, finalMime); finalMime = 'image/png'; }
               checkImage = await fitImageToBudget(result.imageData, rawMime, 90000, false, 768);
               historyImage = await fitImageToBudget(finalData, finalMime, 260000);
             } catch (postError) {
@@ -3248,7 +3314,23 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
             }
             result.imageData = finalData;
             result.mimeType = finalMime;
+          } else if (result?.imageData && !batchCancelled) {
+            result.ohneKennzeichen = { data: result.imageData, mimeType: result.mimeType || 'image/png' };
+            if (kiKenn?.an) {
+              result.imageData = await setzeKiKennzeichen(result.imageData, result.mimeType || 'image/png');
+              result.mimeType = 'image/png';
+            }
+            try {
+              const verlaufBild = await fitImageToBudget(result.imageData, result.mimeType, 260000);
+              await callImageFunction('finalize_image', {
+                rawImageData: verlaufBild.data, rawMimeType: verlaufBild.mimeType,
+                finalImageData: verlaufBild.data, finalMimeType: verlaufBild.mimeType,
+                nurSpeichern: true, generationCostUsd: costSoFar,
+                promptText, modelId: model.id, modelLabel: model.label, aspect, styleId: currentStyleValue || ''
+              });
+            } catch (e) { console.warn('Verlauf nicht gespeichert:', e?.message || e); }
           }
+          if (result) result.kiKennzeichen = kiKenn;
 
           if (batchCancelled) { completeActiveLog(activeLog, "Gestoppt.", 'warn'); return null; }
           if (result?.imageData) {
@@ -3379,14 +3461,33 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
 
       if (result && result.imageData) {
         const imgSrc = `data:${result.mimeType || 'image/png'};base64,${result.imageData}`;
-        generatedImagesGlobal.push({ src: imgSrc, index: i + 1 });
+        const ohne = result.ohneKennzeichen ? `data:${result.ohneKennzeichen.mimeType};base64,${result.ohneKennzeichen.data}` : imgSrc;
+        const kenn = result.kiKennzeichen || { an: false, quelle: 'ungeprüft', grund: '' };
+        const eintrag = { src: imgSrc, index: i + 1, ohne, kiAn: kenn.an, kenn };
+        generatedImagesGlobal.push(eintrag);
         item.innerHTML = `
-          <img src="${imgSrc}" alt="Bild ${i+1}" onclick="openLightbox('${imgSrc}')">
+          <img src="${imgSrc}" alt="Bild ${i+1}">
           <div class="img-number">${i + 1}</div>
+          <button type="button" class="btn-ki-kenn"><span class="stern">✦</span>AI</button>
           <a href="${imgSrc}" download="bild-${i+1}.png" class="btn-dl-single">
             <i class="fa-solid fa-download"></i>
           </a>
         `;
+        item.querySelector('img').addEventListener('click', () => openLightbox(eintrag.src));
+        zeichneKiSchalter(item, eintrag);
+        item.querySelector('.btn-ki-kenn').addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          if (!eintrag.mit) eintrag.mit = eintrag.kiAn ? eintrag.src : null;
+          eintrag.kiAn = !eintrag.kiAn;
+          if (eintrag.kiAn && !eintrag.mit) {
+            const [kopf, daten] = eintrag.ohne.split(',');
+            eintrag.mit = `data:image/png;base64,${await setzeKiKennzeichen(daten, kopf.slice(5, kopf.indexOf(';')))}`;
+          }
+          eintrag.src = eintrag.kiAn ? eintrag.mit : eintrag.ohne;
+          item.querySelector('img').src = eintrag.src;
+          item.querySelector('.btn-dl-single').href = eintrag.src;
+          zeichneKiSchalter(item, eintrag);
+        });
       } else if (!batchCancelled) {
         item.innerHTML = `
           <div class="status-overlay error">
@@ -3414,6 +3515,13 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
       document.getElementById('btn-zip').style.display = 'flex';
     }
     activeAbortController = null;
+  }
+
+  function zeichneKiSchalter(item, eintrag) {
+    const knopf = item.querySelector('.btn-ki-kenn');
+    knopf.classList.toggle('aus', !eintrag.kiAn);
+    const herkunft = eintrag.kenn.quelle === 'Bildstil' ? 'Bildstil' : eintrag.kenn.quelle === 'KI-Prüfung' ? 'KI-Prüfung' : 'ungeprüft';
+    knopf.title = `${eintrag.kiAn ? 'AI-Kennzeichnung an' : 'AI-Kennzeichnung aus'} · ${herkunft}${eintrag.kenn.grund ? ': ' + eintrag.kenn.grund : ''}`;
   }
 
   function cancelBatch() {

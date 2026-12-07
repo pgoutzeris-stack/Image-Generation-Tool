@@ -462,6 +462,71 @@ async function handleRequest(req: Request): Promise<Response> {
     return jsonResponse({ conflicts, checked: true });
   }
 
+  if (action === "ki_kennzeichen_pruefen") {
+    // EU AI Act Art. 50: Prueft, ob ein KI-Bild fuer ein echtes Foto gehalten
+    // werden koennte. Erst Gemini Flash-Lite, dann GPT-5.4 ueber Perplexity.
+    let bild;
+    try { bild = readReference(body, "imageData", "mimeType"); } catch (error) {
+      return errorResponse(error instanceof Error ? error.message : "Bild ist ungültig.", 400);
+    }
+    if (!bild) return errorResponse("Bild fehlt", 400);
+    const frage = [
+      "Du prüfst ein KI-generiertes Bild für die Kennzeichnungspflicht nach EU AI Act. Antworte nur mit JSON.",
+      "fotorealistisch: true, wenn ein Betrachter das Bild für ein echtes Foto halten könnte (Fotografie, Produktfoto, Porträt, realistische Szene, auch mit Text oder Logo).",
+      "false bei klar erkennbarer Illustration, Grafik, Icon, Comic, 3D-Render im Spielzeugstil, Diagramm oder Malerei.",
+      "grund: ein kurzer deutscher Satz.",
+    ].join("\n");
+    let urteil: Record<string, unknown> | null = null;
+    let modell = "gemini-2.5-flash-lite";
+    let googleKey = "";
+    try { googleKey = await readGoogleApiKey(); } catch { /* Ersatz unten */ }
+    if (googleKey) {
+      const start = Date.now();
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(googleKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: frage }, { inlineData: bild }] }],
+          generationConfig: {
+            temperature: 0, responseMimeType: "application/json",
+            responseSchema: { type: "OBJECT", properties: { fotorealistisch: { type: "BOOLEAN" }, grund: { type: "STRING" } }, required: ["fotorealistisch", "grund"] },
+          },
+        }),
+        signal: AbortSignal.timeout(30_000),
+      }).catch(() => null);
+      const roh = res ? await res.json().catch(() => ({})) as Record<string, any> : {};
+      if (res) await logUsage("ki_kennzeichen", "gemini-2.5-flash-lite", roh, res.ok, start);
+      try { if (res?.ok) urteil = JSON.parse(roh?.candidates?.[0]?.content?.parts?.[0]?.text ?? ""); } catch { /* Ersatz */ }
+    }
+    if (!urteil || typeof urteil.fotorealistisch !== "boolean") {
+      urteil = null;
+      const { data: pplxKey } = await admin.schema("shared").rpc("get_api_key", { p_key_name: "perplexity_api_key" });
+      if (pplxKey) {
+        try {
+          const antwort = await fetch("https://api.perplexity.ai/v1/responses", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${pplxKey}` },
+            body: JSON.stringify({
+              model: "openai/gpt-5.4", max_output_tokens: 300,
+              input: [{ role: "user", content: [
+                { type: "input_text", text: `${frage}\n\nAntworte nur mit JSON: {"fotorealistisch": boolean, "grund": string}` },
+                { type: "input_image", image_url: `data:${bild.mimeType};base64,${bild.data}` },
+              ] }],
+            }),
+            signal: AbortSignal.timeout(40_000),
+          });
+          const roh = await antwort.json().catch(() => null) as Record<string, any> | null;
+          const text = (Array.isArray(roh?.output) ? roh!.output : []).flatMap((o: any) => Array.isArray(o?.content) ? o.content : []).map((t: any) => typeof t?.text === "string" ? t.text : "").join("");
+          const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+          const gelesen = antwort.ok && json ? JSON.parse(json) : null;
+          if (gelesen && typeof gelesen.fotorealistisch === "boolean") { urteil = gelesen; modell = "openai/gpt-5.4"; }
+        } catch { /* ungeprueft */ }
+      }
+    }
+    if (!urteil) return jsonResponse({ geprueft: false, fotorealistisch: false, grund: "Prüfung nicht erreichbar" });
+    return jsonResponse({ geprueft: true, fotorealistisch: urteil.fotorealistisch === true, grund: String(urteil.grund ?? "").slice(0, 200), modell });
+  }
+
   if (action === "finalize_image") {
     // ROOTS-CI-Prüfung des Rohbilds (vor Logo-Einsatz) mit günstigem Flash-Lite-Modell, danach Verlaufseintrag.
     let rawImage;
@@ -474,8 +539,9 @@ async function handleRequest(req: Request): Promise<Response> {
     }
     if (!rawImage || !finalImage) return errorResponse("Bild fehlt", 400);
     const rootsLogoStyle = body.rootsLogo === true;
+    const nurSpeichern = body.nurSpeichern === true;
     let apiKey = "";
-    try { apiKey = await readGoogleApiKey(); } catch { /* Ersatzmodelle unten */ }
+    if (!nurSpeichern) try { apiKey = await readGoogleApiKey(); } catch { /* Ersatzmodelle unten */ }
 
     const checkPrompt = [
       "Du prüfst ein KI-generiertes Bild gegen die ROOTS-Corporate-Identity. Antworte nur mit JSON.",
@@ -484,7 +550,7 @@ async function handleRequest(req: Request): Promise<Response> {
       "reason: ein kurzer deutscher Satz.",
     ].join("\n");
     const checkStartedAt = Date.now();
-    const checkRes = !apiKey ? new Response("{}", { status: 503 }) : await fetch(
+    const checkRes = nurSpeichern ? new Response("{}", { status: 200 }) : !apiKey ? new Response("{}", { status: 503 }) : await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
@@ -511,7 +577,7 @@ async function handleRequest(req: Request): Promise<Response> {
     const checkText = await checkRes.text();
     let checkParsed: Record<string, any> = {};
     try { checkParsed = JSON.parse(checkText); } catch { /* ignore */ }
-    await logUsage("ci_check", "gemini-2.5-flash-lite", checkParsed, checkRes.ok, checkStartedAt);
+    if (!nurSpeichern) await logUsage("ci_check", "gemini-2.5-flash-lite", checkParsed, checkRes.ok, checkStartedAt);
     let verdict: Record<string, unknown> | null = null;
     try { verdict = JSON.parse(checkParsed?.candidates?.[0]?.content?.parts?.[0]?.text ?? ""); } catch { /* ignore */ }
     if (!checkRes.ok) verdict = null;
@@ -519,6 +585,7 @@ async function handleRequest(req: Request): Promise<Response> {
     // dieselbe Pruefung mit GPT-5.4 und Claude Sonnet ueber Perplexity.
     let pruefModell = "gemini-2.5-flash-lite";
     const ausfaelle: string[] = [];
+    if (nurSpeichern) { verdict = { roots_mark: false, reason: "ohne CI-Prüfung gespeichert" }; pruefModell = "keins"; }
     if (!verdict || typeof verdict.roots_mark !== "boolean") {
       verdict = null;
       ausfaelle.push(!apiKey ? "Gemini: kein Google-Schlüssel" : guthabenFehler("google", checkRes.status, checkText) ? `Gemini: kein Guthaben (HTTP ${checkRes.status})` : `Gemini: HTTP ${checkRes.status}`);
