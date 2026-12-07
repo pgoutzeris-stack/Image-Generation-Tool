@@ -553,7 +553,7 @@ async function handleRequest(req: Request): Promise<Response> {
         kenn = u ? { an: u.fotorealistisch === true, quelle: "KI-Prüfung", grund: String(u.grund ?? "").slice(0, 200) } : { an: false, quelle: "ungeprüft", grund: "Prüfung nicht erreichbar" };
       }
       const update: Record<string, unknown> = { ki_kennzeichen: kenn };
-      if (kenn.an && daten) {
+      if (kenn.an && daten && body.ohne_bild !== true) {
         try {
           const img = await Image.decode(Uint8Array.from(atob(daten), (c) => c.charCodeAt(0)));
           const kurz = Math.min(img.width, img.height);
