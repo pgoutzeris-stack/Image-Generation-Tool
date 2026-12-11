@@ -17,7 +17,41 @@ const ALLOWED_MODELS = new Set([
   "gemini-3.1-flash-image-preview",
   ...Object.keys(OPENAI_BILD_PREISE),
 ]);
-const ALLOWED_ASPECTS = new Set(["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]);
+// Google-Preise in USD je 1 Mio. Token (ai.google.dev/pricing), gleich wie im
+// Signal Layer (MODEL_PRICES). OpenAI-Bildmodelle rechnet openai-bild.ts.
+const PREIS_STAND = "2026-12-11";
+const GOOGLE_PREISE: Record<string, { input: number; cachedInput: number; output: number }> = {
+  "gemini-2.5-flash-lite": { input: 0.1, cachedInput: 0.025, output: 0.4 },
+  "gemini-2.5-flash": { input: 0.3, cachedInput: 0.075, output: 2.5 },
+  "gemini-2.5-flash-image": { input: 0.3, cachedInput: 0.075, output: 30 },
+  "gemini-3.1-flash-image": { input: 0.25, cachedInput: 0.025, output: 60 },
+  "gemini-3.1-flash-image-preview": { input: 0.25, cachedInput: 0.025, output: 60 },
+};
+
+function kostenUsd(model: string, parsed: Record<string, any>): number | null {
+  if (istOpenaiBildModell(model)) return openaiBildKostenUsd(model, parsed?._openaiUsage);
+  const preis = GOOGLE_PREISE[model];
+  if (!preis) return null;
+  const u = parsed?.usageMetadata || {};
+  const cached = Number(u.cachedContentTokenCount || 0);
+  const input = Math.max(0, Number(u.promptTokenCount || 0) - cached);
+  const output = Number(u.candidatesTokenCount || 0) + Number(u.thoughtsTokenCount || 0);
+  return (input * preis.input + cached * preis.cachedInput + output * preis.output) / 1_000_000;
+}
+
+// Tageskurs USD/EUR (EZB über Frankfurter), 1 h im Speicher.
+let kursCache = { rate: 0, at: 0 };
+async function usdEurKurs(): Promise<number | null> {
+  if (kursCache.rate && Date.now() - kursCache.at < 3_600_000) return kursCache.rate;
+  try {
+    const res = await fetch("https://api.frankfurter.dev/v2/rate/USD/EUR", { signal: AbortSignal.timeout(4_000) });
+    const rate = Number((await res.json())?.rate);
+    if (res.ok && Number.isFinite(rate) && rate > 0) kursCache = { rate, at: Date.now() };
+  } catch { /* Kurs fehlt: Kosten bleiben leer, Generierung laeuft weiter */ }
+  return kursCache.rate || null;
+}
+
+const ALLOWED_ASPECTS =new Set(["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]);
 const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_REFERENCE_BASE64_LENGTH = 12_000_000;
 const LOGO_PLACEMENTS: Record<string, string> = {
@@ -255,7 +289,12 @@ async function handleRequest(req: Request): Promise<Response> {
   async function logUsage(operation: string, model: string, parsed: Record<string, any>, ok: boolean, startedAt: number, imageCount = 0, errorCode?: string) {
     const usage = parsed?.usageMetadata || {};
     const cached = Number(usage.cachedContentTokenCount || 0);
+    const usd = kostenUsd(model, parsed);
+    const kurs = usd === null ? null : await usdEurKurs();
     const { error } = await admin.schema("shared").from("ai_provider_usage").insert({
+      provider_cost: usd !== null && kurs !== null ? Math.round(usd * kurs * 1_000_000) / 1_000_000 : null,
+      currency: usd !== null && kurs !== null ? "EUR" : null,
+      metadata: usd === null ? {} : { cost_usd: Math.round(usd * 1_000_000) / 1_000_000, usd_eur_rate: kurs, pricing_version: PREIS_STAND },
       app: "image-generation", operation, provider: istOpenaiBildModell(model) ? "openai" : "google", model,
       status: ok ? "success" : "error", user_id: authenticatedUser.id,
       input_tokens: Math.max(0, Number(usage.promptTokenCount || 0) - cached),
