@@ -213,7 +213,26 @@
   .custom-option.selected .option-text { color: var(--brand); }
   
   .style-new-pill { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; background:var(--brand,#206efb); color:#fff; font-size:.62rem; font-weight:700; letter-spacing:.03em; vertical-align:middle; }
-  .custom-option-group { padding: 10px 16px 6px; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: #f8fafc; border-bottom: 1px solid #f1f5f9; }
+  .custom-option-group { display:flex; align-items:center; gap:10px; padding: 12px 18px 8px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: #f8fafc; border-bottom: 1px solid #f1f5f9; position: sticky; top: 0; z-index: 1; }
+  .custom-option-group .group-logo { height: 18px; width: auto; max-width: 74px; object-fit: contain; flex: none; }
+  .custom-option-group svg.group-logo { width: 18px; }
+  .custom-option-group .group-logo-roots { filter: brightness(0) saturate(100%); opacity: .85; height: 14px; }
+  .custom-option-group .group-logo-icon { font-size: .9rem; color: #94a3b8; width: 18px; text-align: center; }
+  #style-dropdown .custom-options { max-height: min(560px, 70vh); border-radius: 14px; transform: translateY(-12px) scale(.98); transform-origin: top center; transition: opacity .22s ease, transform .28s cubic-bezier(.2,.8,.2,1), visibility .22s; }
+  #style-dropdown.open .custom-options { transform: translateY(0) scale(1); }
+  #style-dropdown .custom-option { padding: 14px 18px; font-size: .95rem; transition: background .18s, padding-left .18s; }
+  #style-dropdown .custom-option:not(.is-placeholder):hover { padding-left: 22px; }
+  #style-dropdown.open .custom-option, #style-dropdown.open .custom-option-group { animation: stilEin .32s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(min(var(--i, 0), 14) * 18ms); }
+  @keyframes stilEin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #style-dropdown.open .custom-option, #style-dropdown.open .custom-option-group { animation: none; } }
+  .style-aspect-pill { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; background:#f1f5f9; color:#64748b; font-size:.66rem; font-weight:600; vertical-align:middle; }
+  #dd-aspect .custom-option.format-gesperrt .option-text { color: #94a3b8; }
+  #dd-aspect .custom-option.format-gesperrt .option-text::after { content: "\f023"; font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: .72rem; margin-left: 8px; color: #94a3b8; }
+  .ki-stil-schalter { display:inline-flex; align-items:center; gap:8px; margin-top:10px; font-size:.82rem; font-weight:500; color: var(--c-text); cursor:pointer; user-select:none; }
+  .ki-stil-schalter input { width:16px; height:16px; accent-color: var(--brand, #206efb); margin:0; cursor:pointer; }
+  .ki-stil-pill { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; background: rgba(0,22,62,.82); color:#fff; font-size:.68rem; font-weight:700; }
+  .ki-stil-pill .stern { color:#8FB6FD; }
+  .roots-confirm-modal .btn-rc-ok.btn-rc-brand { background: var(--brand, #206efb); }
   .style-preview { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
   .style-preview-title { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .style-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
@@ -1252,6 +1271,11 @@
           <div class="custom-options" id="custom-options-container">
             </div>
         </div>
+        <label class="ki-stil-schalter" title="Setzt die ✦ AI-Plakette unten links ins Bild">
+          <input type="checkbox" id="ki-kennzeichen-stil" checked onchange="kiStilSchalterGeaendert()">
+          <span class="ki-stil-pill"><span class="stern">✦</span>AI</span>
+          <span>AI-Kennzeichen</span>
+        </label>
         <div class="reference-actions">
           <button type="button" id="style-reference-action" class="reference-action" onclick="openReferenceModal('style')" title="Bildstil-Referenz wählen">
             <i class="fa-regular fa-image"></i>
@@ -1327,16 +1351,16 @@
               <i class="fa-solid fa-chevron-down arrow"></i>
             </div>
             <div class="custom-options">
-              <div class="custom-option selected" onclick="setSimpleOpt('dd-aspect', 'sel-aspect', '9:16', '9:16 Hochformat', event)">
+              <div class="custom-option selected" onclick="setAspectOpt('9:16', '9:16 Hochformat', event)">
                 <span class="option-text">9:16 Hochformat</span>
               </div>
-              <div class="custom-option" onclick="setSimpleOpt('dd-aspect', 'sel-aspect', '16:9', '16:9 Querformat', event)">
+              <div class="custom-option" onclick="setAspectOpt('16:9', '16:9 Querformat', event)">
                 <span class="option-text">16:9 Querformat</span>
               </div>
-              <div class="custom-option" onclick="setSimpleOpt('dd-aspect', 'sel-aspect', '1:1', '1:1 Quadrat', event)">
+              <div class="custom-option" onclick="setAspectOpt('1:1', '1:1 Quadrat', event)">
                 <span class="option-text">1:1 Quadrat</span>
               </div>
-              <div class="custom-option" onclick="setSimpleOpt('dd-aspect', 'sel-aspect', '4:3', '4:3 Fotografie', event)">
+              <div class="custom-option" onclick="setAspectOpt('4:3', '4:3 Fotografie', event)">
                 <span class="option-text">4:3 Fotografie</span>
               </div>
             </div>
@@ -2005,7 +2029,7 @@
       if (group !== lastGroup) {
         const head = document.createElement('div');
         head.className = 'custom-option-group';
-        head.textContent = group;
+        head.innerHTML = `${STYLE_GROUP_LOGOS[group] || '<i class="fa-solid fa-palette group-logo-icon"></i>'}<span>${escapeStyleHtml(group)}</span>`;
         container.appendChild(head);
         lastGroup = group;
       }
@@ -2019,32 +2043,27 @@
         return;
       }
 
+      // Feste Bildstile sind schreibgeschützt: nur ansehen. Bearbeitbar bleibt allein der eigene Bildstil.
       const isCustom = opt.id !== 'custom';
+      div.style.setProperty('--i', String(container.children.length));
 
       div.innerHTML = `
         <div class="option-header" onclick="selectStyleOption('${opt.id}', event)">
-          <span class="option-text">${opt.name}${opt.isNew ? ' <span class="style-new-pill">Neu</span>' : ''}</span>
+          <span class="option-text">${opt.name}${opt.isNew ? ' <span class="style-new-pill">Neu</span>' : ''}${opt.aspect ? ` <span class="style-aspect-pill">${opt.aspect}</span>` : ''}</span>
           <div class="option-actions ${isCustom ? '' : 'custom-row-action'}">
             ${isCustom ? `<i class="fa-solid fa-eye info-icon" title="Prompt anzeigen" onclick="togglePromptPreview(this, event)"></i>` : ''}
-            ${isCustom ? `<i class="fa-solid fa-pen edit-icon" title="Prompt bearbeiten" onclick="togglePromptEdit(this, event)"></i>` : ''}
             ${!isCustom ? `<i class="fa-solid fa-pen-ruler" title="Eigenen Stil bearbeiten" onclick="openCustomStyleEditor(); event.stopPropagation();"></i>` : ''}
           </div>
         </div>
         ${isCustom ? `<div class="option-prompt-preview">${escapeStyleHtml(opt.prompt)}</div>` : ''}
-        ${isCustom ? `
-          <div class="option-edit-area">
-            <textarea placeholder="Prompt bearbeiten...">${escapeStyleHtml(opt.prompt)}</textarea>
-            <button class="btn-save-inline" onclick="saveInlinePrompt(${index}, this, event)">
-              <i class="fa-solid fa-floppy-disk"></i> Speichern
-            </button>
-          </div>
-        ` : ''}
       `;
 
       container.appendChild(div);
     });
 
     if (triggerText) triggerText.textContent = (styleOptions.find(o => o.id === currentStyleValue) || styleOptions[0]).name;
+    kiSchalterAktualisieren();
+    formatSperreAnzeigen();
   }
 
   // Zeigt die Beispielbilder des gewählten Stils, solange noch keine Bilder generiert sind.
@@ -2231,6 +2250,8 @@
       currentStyleValue = opt.id;
       document.getElementById('selected-style-text').textContent = opt.name;
       if (opt.aspect) setAspectValue(opt.aspect);
+      formatSperreAnzeigen();
+      kiSchalterAktualisieren();
       updatePortraitMode();
       renderStylePreview();
       recheckAllStyleConflicts();
@@ -2248,6 +2269,73 @@
     }
   }
 
+  const LINKEDIN_LOGO = '<svg class="group-logo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0A66C2"/><path fill="#fff" d="M7.1 9.4H4.6V19h2.5V9.4zM5.8 5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM19.4 13.6c0-2.6-1.4-4.4-3.8-4.4-1.2 0-2.1.6-2.5 1.3V9.4h-2.4V19h2.5v-4.8c0-1.3.3-2.5 1.8-2.5s1.6 1.4 1.6 2.6V19h2.5v-5.4z"/></svg>';
+  const STYLE_GROUP_LOGOS = {
+    'ROOTS': '<img class="group-logo group-logo-roots" src="assets/roots-logo-white.png" alt="">',
+    'LinkedIn (Privat)': LINKEDIN_LOGO,
+    'BAUHAUS': '<img class="group-logo" src="assets/kunden-logos/bauhaus.png" alt="">',
+    'Beiersdorf': '<img class="group-logo" src="assets/kunden-logos/beiersdorf.png" alt="">',
+    'LIDL': '<img class="group-logo" src="assets/kunden-logos/lidl.png" alt="">',
+  };
+
+  // AI-Kennzeichen je Bildstil: standardmäßig an, Abwahl gilt pro Stil auf diesem Gerät.
+  function kiFuerStil(id) {
+    try { return localStorage.getItem(`roots-img-ki:${id}`) !== '0'; } catch { return true; }
+  }
+  function kiStilSchalterGeaendert() {
+    const an = document.getElementById('ki-kennzeichen-stil')?.checked !== false;
+    try { localStorage.setItem(`roots-img-ki:${currentStyleValue}`, an ? '1' : '0'); } catch {}
+  }
+  function kiSchalterAktualisieren() {
+    const cb = document.getElementById('ki-kennzeichen-stil');
+    if (cb) cb.checked = kiFuerStil(currentStyleValue);
+  }
+
+  // Format je Bildstil: das Format des Stils ist vorbelegt, ein anderes nur nach einmaliger Bestätigung je Nutzer und Stil.
+  function formatFreigabeKey(styleId) {
+    return `roots-img-format-freigabe:${window.RootsUser?._uid || 'anon'}:${styleId}`;
+  }
+  function formatAbweichungErlaubt(opt) {
+    try { return localStorage.getItem(formatFreigabeKey(opt.id)) === '1'; } catch { return false; }
+  }
+  function formatSperreAnzeigen() {
+    const opt = styleOptions.find(o => o.id === currentStyleValue);
+    const sperre = Boolean(opt?.aspect) && !formatAbweichungErlaubt(opt);
+    document.querySelectorAll('#dd-aspect .custom-option').forEach(el => {
+      const passt = opt?.aspect && (el.getAttribute('onclick') || '').includes(`'${opt.aspect}'`);
+      el.classList.toggle('format-gesperrt', sperre && !passt);
+    });
+  }
+  function formatAbweichungBestaetigen(opt, val) {
+    return new Promise(resolve => {
+      const overlay = document.getElementById('modal-format-abweichung');
+      const text = `Der Bildstil „${opt.name}“ ist auf ${opt.aspect} ausgelegt. In ${val} können Bildaufbau, Freiraum und Logoplatz vom Stil abweichen.`;
+      if (!overlay) { resolve(window.confirm(text)); return; }
+      document.getElementById('format-abweichung-text').textContent = text;
+      document.getElementById('btn-format-ok').innerHTML = `${val} verwenden`;
+      overlay.classList.add('open');
+      const ok = document.getElementById('btn-format-ok');
+      const cancel = document.getElementById('btn-format-cancel');
+      const fertig = wert => { overlay.classList.remove('open'); ok.onclick = cancel.onclick = null; document.removeEventListener('keydown', onKey); resolve(wert); };
+      const onKey = e => { if (e.key === 'Escape') fertig(false); };
+      ok.onclick = () => fertig(true);
+      cancel.onclick = () => fertig(false);
+      document.addEventListener('keydown', onKey);
+    });
+  }
+  async function setAspectOpt(val, label, e) {
+    if (e) e.stopPropagation();
+    const wrapper = document.getElementById('dd-aspect');
+    wrapper?.classList.remove('open');
+    const opt = styleOptions.find(o => o.id === currentStyleValue);
+    if (opt?.aspect && val !== opt.aspect && !formatAbweichungErlaubt(opt)) {
+      if (!(await formatAbweichungBestaetigen(opt, val))) return;
+      try { localStorage.setItem(formatFreigabeKey(opt.id), '1'); } catch {}
+    }
+    setAspectValue(val);
+    formatSperreAnzeigen();
+  }
+
   function togglePromptEdit(btn, e) {
     e.stopPropagation();
     const option = btn.closest('.custom-option');
@@ -2261,8 +2349,7 @@
     e.stopPropagation();
     const option = btn.closest('.custom-option');
     const textarea = option.querySelector('textarea');
-    if (textarea && styleOptions[index]) {
-      styleOptions[index].prompt = textarea.value;
+    if (false && textarea && styleOptions[index]) {
       const preview = option.querySelector('.option-prompt-preview');
       if (preview) preview.textContent = textarea.value;
       const editArea = option.querySelector('.option-edit-area');
@@ -2462,6 +2549,10 @@
     return canvas.toDataURL('image/png').split(',')[1];
   }
   async function kiKennzeichenEntscheiden(styleOpt, data, mimeType) {
+    const an = document.getElementById('ki-kennzeichen-stil')?.checked !== false;
+    return { an, quelle: 'Bildstil-Einstellung', grund: an ? 'AI-Kennzeichen beim Stil aktiv' : 'AI-Kennzeichen beim Stil abgewählt' };
+  }
+  async function kiKennzeichenAutomatisch(styleOpt, data, mimeType) {
     if (stilWirktFotorealistisch(styleOpt)) return { an: true, quelle: 'Bildstil', grund: `Stil ${styleOpt.name || ''} ist fotografisch` };
     try {
       const probe = await fitImageToBudget(data, mimeType, 90000, false, 768);
@@ -2776,7 +2867,7 @@ FINAL CONSTRAINTS:
 * no unnatural anatomy` },
     // Masterprompts sind feste Stile: Gestaltung kommt vom Stil, der Auftrag liefert Thema und Motiv.
     ...(window.ROOTS_MASTER_STYLES || []).map(style => ({ ...style, strict: true })),
-    { id: 'bauhaus-stil', name: 'BAUHAUS Stil', group: 'BAUHAUS', aspect: '16:9', strict: true, prompt: `BAUHAUS: MASTERPROMPT — BAUHAUS VISUAL ASSETS
+    { id: 'bauhaus-stil', name: 'Produktinszenierung', group: 'BAUHAUS', aspect: '16:9', strict: true, prompt: `BAUHAUS: MASTERPROMPT — BAUHAUS VISUAL ASSETS
 Erstelle ein hochwertiges Visual für BAUHAUS, den Baumarkt und Fachcentrum-Anbieter. Nutze die beigefügten Bilder als Referenz für Atmosphäre, Materialität und visuelle Qualität. Entwickle ein eigenständiges Motiv innerhalb derselben Bildwelt.
 VARIABLE EINGABEN
 – Thema: [z. B. Marktpotenziale / Produkttrends / Nachhaltigkeit / Renovierung]
@@ -3136,6 +3227,24 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
 
   // Verkleinert ein Bild, bis sein Base64 unter budget Zeichen liegt (JPEG, bei keepPng PNG).
   // Grund: Anfragen über ca. 512 KB bleiben am Supabase-Gateway ohne Antwort hängen.
+  // Kleine Verlaufsvorschau als WebP (Fallback JPEG). Das Original geht unverändert ins Storage.
+  async function verlaufVorschau(base64, mimeType) {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Vorschau konnte nicht erzeugt werden.'));
+      el.src = `data:${mimeType};base64,${base64}`;
+    });
+    const scale = Math.min(1, 960 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    let url = canvas.toDataURL('image/webp', 0.8), mime = 'image/webp';
+    if (!url.startsWith('data:image/webp')) { url = canvas.toDataURL('image/jpeg', 0.8); mime = 'image/jpeg'; }
+    return { data: url.split(',')[1], mimeType: mime };
+  }
+
   async function fitImageToBudget(base64, mimeType, budget, keepPng = false, startEdge = 1536) {
     if (base64.length <= budget && (!keepPng || mimeType === 'image/png')) return { data: base64, mimeType };
     const img = await new Promise((resolve, reject) => {
@@ -3259,8 +3368,7 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
 
           let kiKenn = null;
           if (result?.imageData && !batchCancelled) {
-            updateActiveLog(activeLog, `Bild ${idx}/${total} · KI-Kennzeichnung prüfen…`);
-            kiKenn = await kiKennzeichenEntscheiden(styleOpt, result.imageData, result.mimeType || 'image/png');
+                        kiKenn = await kiKennzeichenEntscheiden(styleOpt, result.imageData, result.mimeType || 'image/png');
           }
 
           if (result?.imageData && brauchtCiPruefung(styleOpt) && !batchCancelled) {
@@ -3277,7 +3385,7 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
               result.ohneKennzeichen = { data: finalData, mimeType: finalMime };
               if (kiKenn?.an) { finalData = await setzeKiKennzeichen(finalData, finalMime); finalMime = 'image/png'; }
               checkImage = await fitImageToBudget(result.imageData, rawMime, 90000, false, 768);
-              historyImage = await fitImageToBudget(finalData, finalMime, 260000);
+              historyImage = await verlaufVorschau(finalData, finalMime);
             } catch (postError) {
               completeActiveLog(activeLog, `Bild ${idx} · ✗ Nachbearbeitung fehlgeschlagen: ${postError?.message || postError}`, 'error');
               return null;
@@ -3290,6 +3398,9 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
                 verdict = await callImageFunction('finalize_image', {
                   rawImageData: checkImage.data, rawMimeType: checkImage.mimeType,
                   finalImageData: historyImage.data, finalMimeType: historyImage.mimeType,
+                  thumbData: historyImage.data, thumbMimeType: historyImage.mimeType,
+                  originalImageData: finalData, originalMimeType: finalMime,
+                  kiKennzeichen: Boolean(kiKenn?.an),
                   rootsLogo: Boolean(styleOpt.rootsLogo),
                   generationCostUsd: costSoFar,
                   promptText, modelId: model.id, modelLabel: model.label, aspect, styleId: currentStyleValue || ''
@@ -3321,10 +3432,13 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
               result.mimeType = 'image/png';
             }
             try {
-              const verlaufBild = await fitImageToBudget(result.imageData, result.mimeType, 260000);
+              const verlaufBild = await verlaufVorschau(result.imageData, result.mimeType || 'image/png');
               await callImageFunction('finalize_image', {
                 rawImageData: verlaufBild.data, rawMimeType: verlaufBild.mimeType,
                 finalImageData: verlaufBild.data, finalMimeType: verlaufBild.mimeType,
+                thumbData: verlaufBild.data, thumbMimeType: verlaufBild.mimeType,
+                originalImageData: result.imageData, originalMimeType: result.mimeType || 'image/png',
+                kiKennzeichen: Boolean(kiKenn?.an),
                 nurSpeichern: true, generationCostUsd: costSoFar,
                 promptText, modelId: model.id, modelLabel: model.label, aspect, styleId: currentStyleValue || ''
               });
@@ -3578,25 +3692,34 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
   let historyImageObserver = null;
   let activeHistoryDetailId = null;
 
-  async function fetchHistoryImage(id) {
-    if (historyImageCache.has(id)) return historyImageCache.get(id);
-    if (historyImageRequests.has(id)) return historyImageRequests.get(id);
+  // Verlauf: "thumb" ist die kleine Vorschau, "original" die volle Qualität (signierte Storage-URL).
+  async function fetchHistoryImage(id, variant = 'thumb') {
+    const key = `${variant}:${id}`;
+    if (historyImageCache.has(key)) return historyImageCache.get(key);
+    if (historyImageRequests.has(key)) return historyImageRequests.get(key);
 
-    const request = callImageFunction('get_history_image', { id })
+    const request = callImageFunction('get_history_image', { id, variant })
       .then(data => {
         const image = data?.image;
-        if (!image?.image_data) throw new Error('Keine Bilddaten verfügbar.');
+        if (!image?.image_data && !image?.url) throw new Error('Keine Bilddaten verfügbar.');
         const result = {
-          image_data: image.image_data,
+          image_data: image.image_data || null,
+          url: image.url || null,
           mime_type: image.mime_type || 'image/png'
         };
-        historyImageCache.set(id, result);
+        result.src = result.url || `data:${result.mime_type};base64,${result.image_data}`;
+        if (variant === 'thumb') historyImageCache.set(key, result);
         return result;
       })
-      .finally(() => historyImageRequests.delete(id));
+      .finally(() => historyImageRequests.delete(key));
 
-    historyImageRequests.set(id, request);
+    historyImageRequests.set(key, request);
     return request;
+  }
+
+  async function openHistoryOriginal(id, fallbackSrc) {
+    try { openLightbox((await fetchHistoryImage(id, 'original')).src); }
+    catch { openLightbox(fallbackSrc); }
   }
 
   async function hydrateHistoryImage(card) {
@@ -3613,10 +3736,10 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
       const aspectClass = data.aspect === '16:9' ? 'aspect-16-9' : data.aspect === '9:16' ? 'aspect-9-16' : '';
       const img = document.createElement('img');
       img.className = `history-card-img ${aspectClass}`;
-      img.src = `data:${image.mime_type};base64,${image.image_data}`;
+      img.src = image.src;
       img.alt = data.prompt || 'Generiertes Bild';
       img.loading = 'lazy';
-      img.addEventListener('click', () => openLightbox(img.src));
+      img.addEventListener('click', () => openHistoryOriginal(id, img.src));
       placeholder.replaceWith(img);
     } catch (error) {
       if (placeholder.isConnected) {
@@ -3708,9 +3831,9 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
           <button class="history-card-btn" onclick="openHistoryDetail('${item.id}')" title="Details">
             <i class="fa-solid fa-circle-info"></i>
           </button>
-          <button class="history-card-btn danger" onclick="deleteHistoryItem('${item.id}', this)" title="Löschen">
+          ${item.darf_loeschen ? `<button class="history-card-btn danger" onclick="deleteHistoryItem('${item.id}', this)" title="Löschen">
             <i class="fa-solid fa-trash"></i>
-          </button>
+          </button>` : ''}
         </div>
       </div>`;
 
@@ -3732,10 +3855,10 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
     const card = document.querySelector(`[data-history-id="${id}"]`);
     if (!card) return;
     try {
-      const image = await fetchHistoryImage(id);
+      const image = await fetchHistoryImage(id, 'original');
       const ext = image.mime_type.includes('png') ? 'png' : image.mime_type.includes('webp') ? 'webp' : 'jpg';
       const link = document.createElement('a');
-      link.href = `data:${image.mime_type};base64,${image.image_data}`;
+      link.href = image.src;
       link.download = `nanobana-${id.slice(0,8)}.${ext}`;
       link.click();
       toast('Bild wird heruntergeladen…', 'success');
@@ -3840,9 +3963,9 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
   try {
     const image = await fetchHistoryImage(id);
     if (activeHistoryDetailId === id && hdpImg) {
-      hdpImg.src = `data:${image.mime_type};base64,${image.image_data}`;
+      hdpImg.src = image.src;
       hdpImg.style.display = '';
-      hdpImg.onclick = () => openLightbox(hdpImg.src);
+      hdpImg.onclick = () => openHistoryOriginal(id, hdpImg.src);
     }
   } catch (error) {
     if (activeHistoryDetailId === id) toast('Bild konnte nicht geladen werden: ' + error.message, 'error');
@@ -3894,7 +4017,7 @@ window.deleteHistoryItem = async function(id, btn) {
     btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
     try {
       await callImageFunction('delete_history_item', { id });
-      historyImageCache.delete(id);
+      historyImageCache.delete(`thumb:${id}`);
       const card = btn.closest('.history-card');
       if (card) card.remove();
       toast('Aus Verlauf gelöscht.', 'success');
@@ -4319,6 +4442,21 @@ window.RootsUser = window.RootsUser || {
   </div>
 </div>
 
+
+<!-- ── Format-Abweichung ── -->
+<div class="modal-overlay roots-confirm-modal" id="modal-format-abweichung" aria-hidden="true">
+  <div class="modal-box" role="dialog" style="max-width:400px">
+    <div class="modal-body">
+      <div class="modal-icon"><i class="fa-solid fa-crop-simple"></i></div>
+      <strong style="font-size:1rem;display:block;margin-bottom:.45rem;color:var(--c-text,#1e293b)">Format weicht vom Bildstil ab</strong>
+      <p id="format-abweichung-text"></p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-rc-cancel" id="btn-format-cancel">Abbrechen</button>
+      <button type="button" class="btn-rc-ok btn-rc-brand" id="btn-format-ok">Verwenden</button>
+    </div>
+  </div>
+</div>
 
 <!-- ── Delete Confirm Modal ── -->
 <div class="modal-overlay roots-confirm-modal" id="modal-img-delete-confirm" aria-hidden="true">

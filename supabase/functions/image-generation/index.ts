@@ -10,6 +10,8 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
+const VERLAUF_BUCKET = "image-gen-originals";
+const VORSCHAU_KANTE = 960;
 const ALLOWED_MODELS = new Set([
   "gemini-3-pro-image",
   "gemini-3.1-flash-image",
@@ -282,7 +284,7 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   const action = String(body.action ?? "");
-  if (serviceMode && action !== "generate_image" && action !== "ki_kennzeichen_nachziehen") return errorResponse("Aktion nicht erlaubt", 403);
+  if (serviceMode && action !== "generate_image" && action !== "ki_kennzeichen_nachziehen" && action !== "verlauf_komprimieren") return errorResponse("Aktion nicht erlaubt", 403);
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
   });
@@ -306,6 +308,43 @@ async function handleRequest(req: Request): Promise<Response> {
     });
     // Verbrauchs-Logging darf eine Generierung nie abbrechen.
     if (error) console.error(`Usage tracking failed: ${error.message}`);
+  }
+
+  async function verlaufOriginalSpeichern(userId: string, bytes: Uint8Array, mime: string) {
+    const endung = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+    const pfad = `${userId}/${crypto.randomUUID()}.${endung}`;
+    const { error } = await admin.storage.from(VERLAUF_BUCKET).upload(pfad, bytes, { contentType: mime, upsert: false });
+    if (error) throw new Error(`Storage: ${error.message}`);
+    return pfad;
+  }
+
+  async function vorschauAusBytes(bytes: Uint8Array) {
+    const bild = await Image.decode(bytes) as Image;
+    const faktor = Math.min(1, VORSCHAU_KANTE / Math.max(bild.width, bild.height));
+    if (faktor < 1) bild.resize(Math.round(bild.width * faktor), Math.round(bild.height * faktor));
+    const jpeg = await bild.encodeJPEG(74);
+    let bin = "";
+    for (let i = 0; i < jpeg.length; i += 0x8000) bin += String.fromCharCode(...jpeg.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  // Verlaufseintrag: Original ins Storage, in der Tabelle nur die Vorschau. Faellt das Storage aus, bleibt das Bild in image_data.
+  async function verlaufSpeichern(basis: Record<string, unknown>, original: { data: string; mimeType: string }, vorschau: { data: string; mimeType: string } | null) {
+    let storagePath: string | null = null;
+    let thumb = vorschau;
+    const bytes = Uint8Array.from(atob(original.data), (c) => c.charCodeAt(0));
+    try { storagePath = await verlaufOriginalSpeichern(authenticatedUser.id, bytes, original.mimeType); }
+    catch (e) { console.error("Original nicht gespeichert:", e instanceof Error ? e.message : e); }
+    if (!thumb) { try { thumb = { data: await vorschauAusBytes(bytes), mimeType: "image/jpeg" }; } catch { thumb = null; } }
+    const { error } = await admin.from("image_gen_history").insert({
+      ...basis,
+      image_data: storagePath ? null : original.data,
+      mime_type: original.mimeType,
+      storage_path: storagePath,
+      thumb_data: thumb?.data ?? null,
+      thumb_mime: thumb?.mimeType ?? null,
+    });
+    if (error) console.error("History save failed:", error.message);
   }
 
   async function isAdmin() {
@@ -360,7 +399,7 @@ async function handleRequest(req: Request): Promise<Response> {
       .select("id,user_id,user_name,user_email,prompt,model_id,model_label,aspect,style_id,mime_type,created_at,cost_usd")
       .order("created_at", { ascending: false })
       .limit(limit);
-    if (!adminUser) query = query.eq("user_id", authenticatedUser.id);
+    // Verlauf zeigt die Bilder aller Nutzer; loeschen darf nur, wer es erzeugt hat, oder ein Admin.
     const { data, error } = await query;
     if (error) return errorResponse(error.message, 500);
     const rows = data || [];
@@ -370,22 +409,37 @@ async function handleRequest(req: Request): Promise<Response> {
       const { data: profiles } = await admin.schema("users").from("profiles").select("id,avatar_url").in("id", userIds);
       avatars = Object.fromEntries((profiles || []).map((p: { id: string; avatar_url: string | null }) => [p.id, p.avatar_url]));
     }
-    return jsonResponse({ history: rows.map((r: { user_id: string }) => ({ ...r, user_avatar_url: avatars[r.user_id] ?? null })) });
+    return jsonResponse({ history: rows.map((r: { user_id: string }) => ({ ...r, user_avatar_url: avatars[r.user_id] ?? null, darf_loeschen: adminUser || r.user_id === authenticatedUser.id })) });
   }
 
   if (action === "get_history_image") {
     const itemId = String(body.id ?? "");
     if (!itemId) return errorResponse("id required", 400);
-    const adminUser = await isAdmin();
-    let query = admin
+    // variant "thumb": kleine Vorschau aus der Datenbank, "original": volle Qualitaet aus dem Storage.
+    const variant = body.variant === "original" ? "original" : "thumb";
+    const { data, error } = await admin
       .from("image_gen_history")
-      .select("image_data,mime_type")
-      .eq("id", itemId);
-    if (!adminUser) query = query.eq("user_id", authenticatedUser.id);
-    const { data, error } = await query.maybeSingle();
+      .select(variant === "thumb" ? "thumb_data,thumb_mime,storage_path,mime_type" : "storage_path,mime_type,image_data")
+      .eq("id", itemId)
+      .maybeSingle();
     if (error) return errorResponse(error.message, 500);
-    if (!data?.image_data) return errorResponse("Bild nicht gefunden.", 404);
-    return jsonResponse({ image: data });
+    if (!data) return errorResponse("Bild nicht gefunden.", 404);
+    const row = data as Record<string, string | null>;
+    if (variant === "thumb" && row.thumb_data) return jsonResponse({ image: { image_data: row.thumb_data, mime_type: row.thumb_mime || "image/webp" } });
+    if (row.storage_path) {
+      const endung = row.storage_path.split(".").pop() || "png";
+      const { data: signed, error: signError } = await admin.storage.from(VERLAUF_BUCKET)
+        .createSignedUrl(row.storage_path, 600, variant === "original" ? { download: `bild-${itemId.slice(0, 8)}.${endung}` } : undefined);
+      if (signError || !signed?.signedUrl) return errorResponse(signError?.message || "Bild nicht gefunden.", 404);
+      return jsonResponse({ image: { url: signed.signedUrl, mime_type: row.mime_type || "image/png" } });
+    }
+    if (variant === "thumb") {
+      const { data: alt } = await admin.from("image_gen_history").select("image_data,mime_type").eq("id", itemId).maybeSingle();
+      if (alt?.image_data) return jsonResponse({ image: alt });
+      return errorResponse("Bild nicht gefunden.", 404);
+    }
+    if (!row.image_data) return errorResponse("Bild nicht gefunden.", 404);
+    return jsonResponse({ image: { image_data: row.image_data, mime_type: row.mime_type || "image/png" } });
   }
 
   if (action === "delete_history_item") {
@@ -394,9 +448,39 @@ async function handleRequest(req: Request): Promise<Response> {
     const adminUser = await isAdmin();
     let query = admin.from("image_gen_history").delete().eq("id", itemId);
     if (!adminUser) query = query.eq("user_id", authenticatedUser.id);
-    const { error } = await query;
+    const { data: geloescht, error } = await query.select("storage_path");
     if (error) return errorResponse(error.message, 500);
+    if (!geloescht?.length) return errorResponse("Nur eigene Bilder können gelöscht werden.", 403);
+    const pfade = geloescht.map((z: { storage_path: string | null }) => z.storage_path).filter(Boolean) as string[];
+    if (pfade.length) await admin.storage.from(VERLAUF_BUCKET).remove(pfade);
     return jsonResponse({ ok: true });
+  }
+
+  if (action === "verlauf_komprimieren") {
+    // Altbestand: Bild aus image_data ins Storage, kleine JPEG-Vorschau in die Tabelle, image_data leeren.
+    if (!serviceMode && !(await isAdmin())) return errorResponse("Nur für Admins", 403);
+    const menge = Math.min(Math.max(Number(body.limit) || 10, 1), 25);
+    const { data: zeilen, error: lesefehler } = await admin.from("image_gen_history")
+      .select("id,user_id,image_data,mime_type").is("thumb_data", null).not("image_data", "is", null)
+      .order("created_at", { ascending: false }).limit(menge);
+    if (lesefehler) return errorResponse(lesefehler.message, 500);
+    const fehler: string[] = [];
+    for (const z of zeilen || []) {
+      try {
+        const bytes = Uint8Array.from(atob(String(z.image_data)), (c) => c.charCodeAt(0));
+        const mime = String(z.mime_type || "image/png");
+        const vorschau = await vorschauAusBytes(bytes);
+        const pfad = await verlaufOriginalSpeichern(z.user_id || "unbekannt", bytes, mime);
+        const { error: schreibfehler } = await admin.from("image_gen_history")
+          .update({ storage_path: pfad, thumb_data: vorschau, thumb_mime: "image/jpeg", image_data: null }).eq("id", z.id);
+        if (schreibfehler) fehler.push(`${z.id}: ${schreibfehler.message}`);
+      } catch (e) {
+        fehler.push(`${z.id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const { count } = await admin.from("image_gen_history").select("id", { count: "exact", head: true })
+      .is("thumb_data", null).not("image_data", "is", null);
+    return jsonResponse({ bearbeitet: (zeilen || []).length - fehler.length, offen: count ?? null, fehler });
   }
 
   if (action === "improve_style_prompt") {
@@ -719,7 +803,11 @@ async function handleRequest(req: Request): Promise<Response> {
 
     if (ok) {
       const { data: profile } = await admin.schema("users").from("profiles").select("full_name").eq("id", authenticatedUser.id).maybeSingle();
-      const { error: historyError } = await admin.from("image_gen_history").insert({
+      let original = null as null | { data: string; mimeType: string };
+      let vorschau = null as null | { data: string; mimeType: string };
+      try { original = readReference(body, "originalImageData", "originalMimeType"); } catch { original = null; }
+      try { vorschau = readReference(body, "thumbData", "thumbMimeType"); } catch { vorschau = null; }
+      await verlaufSpeichern({
         user_id: authenticatedUser.id,
         user_name: profile?.full_name || authenticatedUser.email?.split("@")[0] || "Unbekannt",
         user_email: authenticatedUser.email || "",
@@ -728,11 +816,9 @@ async function handleRequest(req: Request): Promise<Response> {
         model_label: String(body.modelLabel ?? "").slice(0, 100),
         aspect: ALLOWED_ASPECTS.has(String(body.aspect)) ? String(body.aspect) : "1:1",
         style_id: String(body.styleId ?? "").slice(0, 100) || null,
-        image_data: finalImage.data,
-        mime_type: finalImage.mimeType,
         cost_usd: Number(totalCost.toFixed(4)),
-      });
-      if (historyError) console.error("History save failed:", historyError.message);
+        ...(typeof body.kiKennzeichen === "boolean" ? { ki_kennzeichen: { an: body.kiKennzeichen, quelle: "Bildstil-Einstellung", grund: "" } } : {}),
+      }, original || finalImage, vorschau);
     }
     return jsonResponse({ ok, checked: true, ...verdict, costUsd: totalCost });
   }
@@ -818,13 +904,12 @@ async function handleRequest(req: Request): Promise<Response> {
     }
     if (body.deferHistory !== true && !serviceMode) {
       const { data: profile } = await admin.schema("users").from("profiles").select("full_name").eq("id", authenticatedUser.id).maybeSingle();
-      const { error: historyError } = await admin.from("image_gen_history").insert({
+      await verlaufSpeichern({
         user_id: authenticatedUser.id, user_name: profile?.full_name || authenticatedUser.email?.split("@")[0] || "Unbekannt",
         user_email: authenticatedUser.email || "", prompt: promptText, model_id: modelId, model_label: modelLabel, aspect,
-        style_id: styleId || null, image_data: ergebnis.data, mime_type: ergebnis.mime,
+        style_id: styleId || null,
         cost_usd: Number((clientCost(body.priorCostUsd) + kosten).toFixed(4)),
-      });
-      if (historyError) console.error("History save failed:", historyError.message);
+      }, { data: ergebnis.data, mimeType: ergebnis.mime }, null);
     }
     parsedResponse._costUsd = kosten;
     delete parsedResponse._openaiUsage;
@@ -915,7 +1000,7 @@ async function handleRequest(req: Request): Promise<Response> {
           .select("full_name")
           .eq("id", authenticatedUser.id)
           .maybeSingle();
-        const { error: historyError } = await admin.from("image_gen_history").insert({
+        await verlaufSpeichern({
           user_id: authenticatedUser.id,
           user_name: profile?.full_name || authenticatedUser.email?.split("@")[0] || "Unbekannt",
           user_email: authenticatedUser.email || "",
@@ -924,11 +1009,8 @@ async function handleRequest(req: Request): Promise<Response> {
           model_label: modelLabel,
           aspect,
           style_id: styleId || null,
-          image_data: imagePart.inlineData.data,
-          mime_type: imagePart.inlineData.mimeType || "image/png",
           cost_usd: Number((clientCost(body.priorCostUsd) + costFromUsage(modelId, parsedResponse)).toFixed(4)),
-        });
-        if (historyError) console.error("History save failed:", historyError.message);
+        }, { data: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType || "image/png" }, null);
       }
     } catch (error) {
       console.error("History response parsing failed:", error);
