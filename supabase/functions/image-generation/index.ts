@@ -328,6 +328,30 @@ async function handleRequest(req: Request): Promise<Response> {
     return btoa(bin);
   }
 
+  // Altbestand: Bild aus image_data ins Storage, kleine JPEG-Vorschau in die Tabelle, image_data leeren.
+  async function altbestandKomprimieren(menge: number) {
+    const { data: zeilen, error: lesefehler } = await admin.from("image_gen_history")
+      .select("id,user_id,image_data,mime_type").is("thumb_data", null).not("image_data", "is", null)
+      .order("created_at", { ascending: false }).limit(menge);
+    if (lesefehler) return { bearbeitet: 0, offen: null, fehler: [lesefehler.message] };
+    const fehler: string[] = [];
+    for (const z of zeilen || []) {
+      try {
+        const bytes = Uint8Array.from(atob(String(z.image_data)), (c) => c.charCodeAt(0));
+        const vorschau = await vorschauAusBytes(bytes);
+        const pfad = await verlaufOriginalSpeichern(z.user_id || "unbekannt", bytes, String(z.mime_type || "image/png"));
+        const { error: schreibfehler } = await admin.from("image_gen_history")
+          .update({ storage_path: pfad, thumb_data: vorschau, thumb_mime: "image/jpeg", image_data: null }).eq("id", z.id);
+        if (schreibfehler) fehler.push(`${z.id}: ${schreibfehler.message}`);
+      } catch (e) {
+        fehler.push(`${z.id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const { count } = await admin.from("image_gen_history").select("id", { count: "exact", head: true })
+      .is("thumb_data", null).not("image_data", "is", null);
+    return { bearbeitet: (zeilen || []).length - fehler.length, offen: count ?? null, fehler };
+  }
+
   // Verlaufseintrag: Original ins Storage, in der Tabelle nur die Vorschau. Faellt das Storage aus, bleibt das Bild in image_data.
   async function verlaufSpeichern(basis: Record<string, unknown>, original: { data: string; mimeType: string }, vorschau: { data: string; mimeType: string } | null) {
     let storagePath: string | null = null;
@@ -409,6 +433,8 @@ async function handleRequest(req: Request): Promise<Response> {
       const { data: profiles } = await admin.schema("users").from("profiles").select("id,avatar_url").in("id", userIds);
       avatars = Object.fromEntries((profiles || []).map((p: { id: string; avatar_url: string | null }) => [p.id, p.avatar_url]));
     }
+    // Altbestand nebenbei in kleinen Paketen umziehen (Free-Plan, Festplattendurchsatz).
+    try { (globalThis as any).EdgeRuntime?.waitUntil(altbestandKomprimieren(4).then((r) => { if (r.fehler.length) console.error("Komprimieren:", r.fehler.join("; ")); })); } catch { /* ohne Hintergrund */ }
     return jsonResponse({ history: rows.map((r: { user_id: string }) => ({ ...r, user_avatar_url: avatars[r.user_id] ?? null, darf_loeschen: adminUser || r.user_id === authenticatedUser.id })) });
   }
 
@@ -457,30 +483,8 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   if (action === "verlauf_komprimieren") {
-    // Altbestand: Bild aus image_data ins Storage, kleine JPEG-Vorschau in die Tabelle, image_data leeren.
     if (!serviceMode && !(await isAdmin())) return errorResponse("Nur für Admins", 403);
-    const menge = Math.min(Math.max(Number(body.limit) || 10, 1), 25);
-    const { data: zeilen, error: lesefehler } = await admin.from("image_gen_history")
-      .select("id,user_id,image_data,mime_type").is("thumb_data", null).not("image_data", "is", null)
-      .order("created_at", { ascending: false }).limit(menge);
-    if (lesefehler) return errorResponse(lesefehler.message, 500);
-    const fehler: string[] = [];
-    for (const z of zeilen || []) {
-      try {
-        const bytes = Uint8Array.from(atob(String(z.image_data)), (c) => c.charCodeAt(0));
-        const mime = String(z.mime_type || "image/png");
-        const vorschau = await vorschauAusBytes(bytes);
-        const pfad = await verlaufOriginalSpeichern(z.user_id || "unbekannt", bytes, mime);
-        const { error: schreibfehler } = await admin.from("image_gen_history")
-          .update({ storage_path: pfad, thumb_data: vorschau, thumb_mime: "image/jpeg", image_data: null }).eq("id", z.id);
-        if (schreibfehler) fehler.push(`${z.id}: ${schreibfehler.message}`);
-      } catch (e) {
-        fehler.push(`${z.id}: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
-    const { count } = await admin.from("image_gen_history").select("id", { count: "exact", head: true })
-      .is("thumb_data", null).not("image_data", "is", null);
-    return jsonResponse({ bearbeitet: (zeilen || []).length - fehler.length, offen: count ?? null, fehler });
+    return jsonResponse(await altbestandKomprimieren(Math.min(Math.max(Number(body.limit) || 10, 1), 25)));
   }
 
   if (action === "improve_style_prompt") {
