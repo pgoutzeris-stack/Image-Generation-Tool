@@ -1750,6 +1750,7 @@
       </button>
     `;
     list.appendChild(row);
+    promptPlatzhalterSetzen();
   }
 
   function removePromptRow(btn) {
@@ -2066,6 +2067,7 @@
     if (triggerText) triggerText.textContent = (styleOptions.find(o => o.id === currentStyleValue) || styleOptions[0]).name;
     kiSchalterAktualisieren();
     formatSperreAnzeigen();
+    promptPlatzhalterSetzen();
   }
 
   // Zeigt die Beispielbilder des gewählten Stils, solange noch keine Bilder generiert sind.
@@ -2254,6 +2256,7 @@
       if (opt.aspect) setAspectValue(opt.aspect);
       formatSperreAnzeigen();
       kiSchalterAktualisieren();
+      promptPlatzhalterSetzen();
       updatePortraitMode();
       renderStylePreview();
       recheckAllStyleConflicts();
@@ -2932,6 +2935,59 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
     { id: "custom", name: "Eigener Bildstil", prompt: readLocalSetting('roots-image-custom-style-prompt') }
   ];
 
+  // Je Stil: Beispiel im Prompt-Feld und welche Referenzen der Stil selbst festlegt.
+  const STIL_EINGABE = {
+    'esmara':            { ph: 'z. B. Model im beigen Trenchcoat auf einer Stadttreppe, Herbstkollektion', style: true, logo: true },
+    'beiersdorf':        { ph: 'z. B. Fokus Sonnenschutz: NIVEA Sun, Eucerin Sun und Labello SPF im Portal', style: true, logo: true },
+    'portrait':          { ph: 'Porträtfoto oben auswählen', style: true, logo: true },
+    'portrait-hell':     { ph: 'Porträtfoto oben auswählen', style: true, logo: true },
+    'master-li-roots':   { ph: 'z. B. Händler bauen KI-Einkaufsagenten. Kernaussage: Ohne saubere Produktdaten keine Sichtbarkeit', style: true, logo: true },
+    'master-li-privat':  { ph: 'z. B. Messetag auf der EuroShop: Gespräch am Stand, Regale mit Eigenmarken', style: true },
+    'master-bdf':        { ph: 'z. B. NIVEA Creme Dose auf einer Badablage im Morgenlicht', style: true, logo: true },
+    'master-memo-titel': { ph: 'z. B. Marke: Haribo. Fokus: Wachstum mit Erwachsenen. Hauptmotiv: Goldbären-Tüte', style: true, logo: true },
+    'master-memo-assets':{ ph: 'z. B. Regal mit Eigenmarken neben Herstellermarken, Draufsicht', style: true, logo: true },
+    'master-mockup':     { ph: 'z. B. Plakat im Markt für die neue Eigenmarke', style: true, logo: true },
+    'bauhaus-stil':      { ph: 'z. B. Thema: Badrenovierung. Produkte: freistehende Wanne, Regendusche, Waschtisch mit Holzunterschrank', style: true, logo: true, festesLogo: 'assets/kunden-logos/bauhaus.png' },
+    'photo':             { ph: 'z. B. Frau mit roter Jacke vor einem Café, Abendlicht' },
+    'anime':             { ph: 'z. B. Mädchen mit Regenschirm in einer Neon-Gasse bei Nacht' },
+    'watercolor':        { ph: 'z. B. Hafen mit Fischerbooten im Morgennebel' },
+    'flat':              { ph: 'z. B. Person am Laptop mit Diagrammen im Büro' },
+    'info':              { ph: 'z. B. Lieferkette vom Feld bis ins Regal in fünf Stationen' },
+    'logo':              { ph: 'z. B. Bäckerei „Kornfeld“, Weizenähre, warme Farben' },
+    'app':               { ph: 'z. B. Notiz-App, gelber Zettel mit Häkchen' },
+    'icon':              { ph: 'z. B. Einkaufswagen' },
+    'custom':            { ph: 'z. B. Leuchtturm an einer Steilküste bei Sturm' },
+  };
+  styleOptions.forEach(opt => {
+    const e = STIL_EINGABE[opt.id];
+    if (!e) return;
+    opt.promptPlaceholder = e.ph;
+    if (e.style) opt.lockStyleRef = true;
+    if (e.logo) opt.lockLogoRef = true;
+    if (e.festesLogo) opt.festesLogo = e.festesLogo;
+    // Format sperrt nicht hart: Abweichung läuft über das Bestätigungs-Pop-up.
+    delete opt.lockAspect;
+  });
+  function promptPlatzhalterSetzen() {
+    const opt = styleOptions.find(o => o.id === currentStyleValue);
+    const ph = opt?.promptPlaceholder || 'Motiv beschreiben';
+    document.querySelectorAll('#prompt-list input[type="text"]').forEach(input => { input.placeholder = ph; });
+  }
+  const festesLogoCache = {};
+  async function festesStilLogo(opt) {
+    if (!opt?.festesLogo) return null;
+    if (festesLogoCache[opt.festesLogo]) return festesLogoCache[opt.festesLogo];
+    const blob = await (await fetch(opt.festesLogo)).blob();
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Stil-Logo konnte nicht gelesen werden.'));
+      reader.readAsDataURL(blob);
+    });
+    festesLogoCache[opt.festesLogo] = { data: String(dataUrl).split(',')[1], mimeType: blob.type || 'image/png' };
+    return festesLogoCache[opt.festesLogo];
+  }
+
   function readLocalSetting(key) {
     try { return localStorage.getItem(key) || ''; } catch { return ''; }
   }
@@ -3339,7 +3395,8 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
             ? styleOpt.teamRefs.filter(r => r.id !== teamMember?.id).slice(0, 3).map(r => r.path)
             : (styleOpt?.seriesRefs?.length ? styleOpt.seriesRefs : []);
           const styleRefSend = styleReference ? await fitImageToBudget(styleReference.data, styleReference.mimeType, 150000) : null;
-          const kundenLogo = !logoReference && isMockupMode() ? await kundenLogoReferenz() : null;
+          const kundenLogo = !logoReference && isMockupMode() ? await kundenLogoReferenz()
+            : (!logoReference && styleOpt?.festesLogo ? await festesStilLogo(styleOpt) : null);
           const logoRefSend = logoReference
             ? await fitImageToBudget(logoReference.data, logoReference.mimeType, 100000, true)
             : (kundenLogo ? await fitImageToBudget(kundenLogo.data, kundenLogo.mimeType, 100000, true) : null);
