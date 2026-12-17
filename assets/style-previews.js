@@ -2,6 +2,36 @@
 // Serienbildern vier zusammenkommen. Jeder Eintrag nennt den Prompt, mit dem
 // das Bild im Tool entstanden ist (generate_image, Stil verbindlich, Nano Banana 2).
 window.ROOTS_STYLE_PREVIEWS = {
+ "bauhaus-stil": [
+  {
+   "src": "assets/style-previews/bauhaus-1.jpg",
+   "prompt": "Thema: Badrenovierung. Kernaussage: Das Bad wird zum Wohnraum. Produkte: freistehende Badewanne, Regendusche, Waschtisch mit Holzunterschrank, Armatur in Schwarz matt, großformatige Fliesen. Einsatz: Präsentationsfolie. Überschrift: keine. Komposition: rechts Textfläche. Variation: mittel.",
+   "model": "GPT Image 2.6 Sunburst",
+   "aspect": "16:9",
+   "created": "17.12.2026"
+  },
+  {
+   "src": "assets/style-previews/bauhaus-2.jpg",
+   "prompt": "Thema: Garten und Terrasse. Kernaussage: Die Terrasse wird zum Außenwohnzimmer. Produkte: WPC-Terrassendielen, Lounge-Gartenmöbel, Hochbeet aus Cortenstahl, Gasgrill, Pflanzkübel mit Gräsern. Einsatz: Kampagnenmotiv. Überschrift: keine. Komposition: links Textfläche. Variation: mittel.",
+   "model": "GPT Image 2.6 Sunburst",
+   "aspect": "16:9",
+   "created": "17.12.2026"
+  },
+  {
+   "src": "assets/style-previews/bauhaus-3.jpg",
+   "prompt": "Thema: Werkstatt und Akkuwerkzeug. Kernaussage: Ein Akku-System für alle Geräte. Produkte: Akku-Bohrschrauber, Akku-Kreissäge, Winkelschleifer, Ladegerät mit Akkus, Werkbank mit Lochwand. Einsatz: Präsentationsfolie. Überschrift: keine. Komposition: zentrales Motiv. Variation: mittel.",
+   "model": "GPT Image 2.6 Sunburst",
+   "aspect": "16:9",
+   "created": "17.12.2026"
+  },
+  {
+   "src": "assets/style-previews/bauhaus-4.jpg",
+   "prompt": "Thema: Energiesparend renovieren. Kernaussage: Wärmepumpe und Dämmung senken die Heizkosten. Produkte: Wärmepumpen-Außengerät, Flachheizkörper, Dämmplatten, Smart-Thermostat, dreifach verglaste Fenster. Einsatz: Website. Überschrift: keine. Komposition: rechts Textfläche. Variation: mittel.",
+   "model": "GPT Image 2.6 Sunburst",
+   "aspect": "16:9",
+   "created": "17.12.2026"
+  }
+ ],
  "master-li-roots": [
   {
    "src": "assets/style-previews/li-roots-4.jpg",
