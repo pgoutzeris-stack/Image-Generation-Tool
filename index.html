@@ -1378,10 +1378,6 @@
             </div>
             <div class="custom-options">
               <div class="custom-option selected" onclick="setModelOpt('gpt26s', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/openai.svg" alt="">GPT Image 2.6 Sunburst <span class="model-tag">NEU</span></span></div>
-              <div class="custom-option" onclick="setModelOpt('gpt26f', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/openai.svg" alt="">GPT Image 2.6 Flare</span></div>
-              <div class="custom-option" onclick="setModelOpt('gpt2', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/openai.svg" alt="">GPT Image 2</span></div>
-              <div class="custom-option" onclick="setModelOpt('nbpro', event)"><span class="option-text"><img class="model-ico" src="assets/modell-icons/googlegemini.svg" alt="">Nano Banana Pro <span class="model-tag model-tag--pro">PRO</span></span></div>
-              <div class="custom-option" onclick="setModelOpt('auto', event)"><span class="option-text"><i class="fa-solid fa-wand-magic-sparkles model-ico model-ico--fa"></i>Auto <span style="font-size:.7rem;color:#94a3b8">empfohlen</span></span></div>
             </div>
           </div>
         </div>
@@ -1637,7 +1633,7 @@
       }
       toast(kind === 'style' ? 'Stilreferenz übernommen.' : 'Logoreferenz übernommen.', 'success');
     } catch (error) {
-      toast(error.message || 'Bild konnte nicht verarbeitet werden.', 'error');
+      toast(verstaendlicherFehler(error.message) || 'Bild konnte nicht verarbeitet werden.', 'error');
     }
   }
 
@@ -1978,7 +1974,7 @@
     try {
       setPortraitInput({ ...(await optimizeReferenceImage(file, 'style')), name: file.name });
     } catch (error) {
-      toast(error.message || 'Bild konnte nicht verarbeitet werden.', 'error');
+      toast(verstaendlicherFehler(error.message) || 'Bild konnte nicht verarbeitet werden.', 'error');
     }
   }
 
@@ -3086,6 +3082,27 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
     });
   }
 
+  // Übersetzt technische Fehler in kurze deutsche Meldungen; das Original steht in der Browser-Konsole.
+  function verstaendlicherFehler(roh) {
+    const t = String(roh || '').toLowerCase();
+    if (!t) return 'Unbekannter Fehler. Bitte erneut versuchen.';
+    if (/abort/.test(t)) return 'Abgebrochen.';
+    if (/failed to fetch|load failed|networkerror|network error|netzwerk/.test(t)) return 'Keine Verbindung zum Server. Bitte Internet prüfen und erneut versuchen.';
+    if (/nicht angemeldet|session|jwt|401|unauthori/.test(t)) return 'Sitzung abgelaufen. Bitte Seite neu laden.';
+    if (/moderation|safety|content.?policy|rejected|abgelehnt|policy/.test(t)) return 'Der Bilddienst hat den Auftrag abgelehnt. Bitte den Prompt umformulieren.';
+    if (/402|guthaben|billing|insufficient|quota/.test(t)) return 'Das Guthaben beim Bilddienst ist aufgebraucht. Bitte Pano Bescheid geben.';
+    if (/429|rate|too many|limit/.test(t)) return 'Der Bilddienst ist gerade ausgelastet. Bitte in einer Minute erneut versuchen.';
+    if (/timeout|timed out|zeitüberschreitung|504/.test(t)) return 'Der Bilddienst hat zu lange gebraucht. Bitte erneut versuchen.';
+    if (/zu groß|too large|413|payload/.test(t)) return 'Ein Bild ist zu groß. Bitte ein kleineres Bild verwenden.';
+    if (/500|502|503|overloaded|unavailable|internal|server error|backend/.test(t)) return 'Der Bilddienst antwortet gerade nicht. Bitte gleich erneut versuchen.';
+    if (/json|unexpected token|syntax/.test(t)) return 'Unerwartete Antwort vom Server. Bitte erneut versuchen.';
+    if (/kein bild|no image/.test(t)) return 'Der Bilddienst hat kein Bild geliefert. Bitte erneut versuchen.';
+    // Bereits deutsche Meldungen aus Tool oder Funktion bleiben stehen.
+    if (/[äöüß]|bitte|nicht|fehlt|ungültig/.test(t) && !/[a-z]+error/.test(t)) return String(roh).slice(0, 160);
+    return 'Unbekannter Fehler. Bitte erneut versuchen.';
+  }
+  window.verstaendlicherFehler = verstaendlicherFehler;
+
   function simpleLog(message, type = 'info') {
     const container = document.getElementById('log-container');
     if (!container) return;
@@ -3334,12 +3351,14 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
 
   async function generateWithRetry(promptText, idx, total, modelMode, aspect) {
     var models;
+    // Nur GPT Image 2.6 Sunburst, ohne Ersatzmodell (Google ohne Guthaben).
+    modelMode = 'gpt26s';
     if (modelMode === 'nbpro') { models = [{ id: MODEL_PRO, label: 'Nano Banana Pro', maxRetries: 3 }]; }
     else if (modelMode === 'nb1') { models = [{ id: MODEL_NB1, label: 'Nano Banana 1', maxRetries: 5 }]; }
     else if (modelMode === 'nb2') { models = [{ id: MODEL_NB2, label: 'Nano Banana 2', maxRetries: 5 }]; }
     else if (MODEL_MODI[modelMode] && MODEL_MODI[modelMode].icon === 'openai') {
       // GPT Image, bei Ausfall Nano Banana 2 als Ersatz.
-      models = [{ id: MODEL_MODI[modelMode].id, label: MODEL_MODI[modelMode].label, maxRetries: 2 }, { id: MODEL_NB2, label: 'Nano Banana 2 (Fallback)', maxRetries: 2 }];
+      models = [{ id: MODEL_MODI[modelMode].id, label: MODEL_MODI[modelMode].label, maxRetries: 3 }];
     }
     else {
       models = [
@@ -3446,7 +3465,8 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
               checkImage = await fitImageToBudget(result.imageData, rawMime, 90000, false, 768);
               historyImage = await verlaufVorschau(finalData, finalMime);
             } catch (postError) {
-              completeActiveLog(activeLog, `Bild ${idx} · ✗ Nachbearbeitung fehlgeschlagen: ${postError?.message || postError}`, 'error');
+              console.warn('Nachbearbeitung:', postError);
+              completeActiveLog(activeLog, `Bild ${idx} · ✗ Nachbearbeitung fehlgeschlagen: ${verstaendlicherFehler(postError?.message || postError)}`, 'error');
               return null;
             }
 
@@ -3469,7 +3489,7 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
               }
             }
             if (!verdict?.checked) {
-              completeActiveLog(activeLog, `Bild ${idx} · ✗ CI-Prüfung nicht erreichbar: ${verdict?.reason || ''}`, 'error');
+              completeActiveLog(activeLog, `Bild ${idx} · ✗ CI-Prüfung nicht erreichbar: ${verstaendlicherFehler(verdict?.reason)}`, 'error');
               return null;
             }
             if (!verdict.ok) {
@@ -3515,8 +3535,10 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
 
         } catch (error) {
           if (batchCancelled) { if(activeLog) completeActiveLog(activeLog, "Gestoppt.", 'warn'); return null; }
-          const msg = error.message || '';
-          const isRetryable = RETRYABLE_KEYWORDS.some(k => msg.toLowerCase().includes(k));
+          const rohMsg = error.message || '';
+          console.warn('Bildtool-Fehler:', rohMsg);
+          const isRetryable = RETRYABLE_KEYWORDS.some(k => rohMsg.toLowerCase().includes(k));
+          const msg = verstaendlicherFehler(rohMsg);
 
           if (isRetryable && attempt < model.maxRetries) {
             completeActiveLog(activeLog, `Bild ${idx} · ${model.label} · Fehler (Versuch ${attempt}): ${msg}`, 'warn');
@@ -3689,7 +3711,8 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
     }
     } catch (fehler) {
       if (meinLauf === batchLaufId) {
-        simpleLog(`Fehler: ${fehler?.message || fehler}`, 'error');
+        console.warn('Bildtool-Fehler:', fehler);
+        simpleLog(verstaendlicherFehler(fehler?.message || fehler), 'error');
         placeholders.forEach(item => {
           const overlay = item.querySelector('.status-overlay.loading');
           if (overlay) overlay.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="color:#ef4444"></i><span>Fehler</span>';
@@ -3888,7 +3911,7 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
       });
       observeHistoryImages(grid);
     } catch (e) {
-      grid.innerHTML = `<div class="history-empty"><i class="fa-solid fa-triangle-exclamation" style="font-size:1.5rem;color:#ef4444"></i><p>Fehler beim Laden: ${e.message}</p></div>`;
+      grid.innerHTML = `<div class="history-empty"><i class="fa-solid fa-triangle-exclamation" style="font-size:1.5rem;color:#ef4444"></i><p>Verlauf konnte nicht geladen werden: ${escapeHtml(verstaendlicherFehler(e.message))}</p></div>`;
     }
   }
 
@@ -3954,7 +3977,7 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
       link.click();
       toast('Bild wird heruntergeladen…', 'success');
     } catch (error) {
-      toast('Bild konnte nicht geladen werden: ' + error.message, 'error');
+      toast('Bild konnte nicht geladen werden: ' + verstaendlicherFehler(error.message), 'error');
     }
   };
 
@@ -4059,7 +4082,7 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
       hdpImg.onclick = () => openHistoryOriginal(id, hdpImg.src);
     }
   } catch (error) {
-    if (activeHistoryDetailId === id) toast('Bild konnte nicht geladen werden: ' + error.message, 'error');
+    if (activeHistoryDetailId === id) toast('Bild konnte nicht geladen werden: ' + verstaendlicherFehler(error.message), 'error');
   }
 };
 
@@ -4118,7 +4141,7 @@ window.deleteHistoryItem = async function(id, btn) {
       if (count) count.textContent = remaining + ' Bild' + (remaining !== 1 ? 'er' : '');
       if (badge) { badge.textContent = remaining; badge.style.display = remaining > 0 ? '' : 'none'; }
     } catch (e) {
-      toast('Fehler beim Löschen: ' + e.message, 'error');
+      toast('Löschen fehlgeschlagen: ' + verstaendlicherFehler(e.message), 'error');
       btn.disabled = false; btn.innerHTML = orig;
     }
   };
