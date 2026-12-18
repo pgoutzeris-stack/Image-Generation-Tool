@@ -3608,9 +3608,13 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
     batchCancelled = false;
     generatedImagesGlobal = [];
     activeAbortController = new AbortController();
+    const meinLauf = ++batchLaufId;
 
+    // Jeder Fehler im Lauf landet im Protokoll; die Maske wird im finally immer wieder freigegeben.
+    let placeholders = [];
+    try {
     const gallery = document.getElementById('gallery');
-    const placeholders = allPrompts.map((_, i) => {
+    placeholders = allPrompts.map((_, i) => {
       const item = document.createElement('div');
       item.className = 'gallery-item';
       item.id = `gallery-item-${i}`;
@@ -3628,8 +3632,9 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
     simpleLog(`Starte Batch: ${total} Bild${total > 1 ? 'er' : ''} · ${count > 1 ? count + 'x' : ''} ${prompts.length} Prompt${prompts.length > 1 ? 's' : ''}`, 'info');
 
     for (let i = 0; i < allPrompts.length; i++) {
-      if (batchCancelled) break;
+      if (batchCancelled || meinLauf !== batchLaufId) break;
       const result = await generateWithRetry(allPrompts[i], i + 1, total, modelMode, aspect);
+      if (meinLauf !== batchLaufId) return;
       const item = placeholders[i];
 
       if (result && result.imageData) {
@@ -3672,6 +3677,7 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
       }
     }
 
+    if (meinLauf !== batchLaufId) return;
     if (!batchCancelled) {
       simpleLog(`Batch abgeschlossen. ${generatedImagesGlobal.length}/${total} Bilder erfolgreich.`, generatedImagesGlobal.length === total ? 'success' : 'warn');
       // History automatisch aktualisieren wenn Tab offen
@@ -3681,14 +3687,35 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
     } else {
       simpleLog('Generierung gestoppt.', 'warn');
     }
+    } catch (fehler) {
+      if (meinLauf === batchLaufId) {
+        simpleLog(`Fehler: ${fehler?.message || fehler}`, 'error');
+        placeholders.forEach(item => {
+          const overlay = item.querySelector('.status-overlay.loading');
+          if (overlay) overlay.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="color:#ef4444"></i><span>Fehler</span>';
+        });
+      }
+    } finally {
+      if (meinLauf === batchLaufId) generierungFreigeben();
+    }
+  }
 
+  let batchLaufId = 0;
+  function generierungFreigeben() {
     document.getElementById('btn-generate').style.display = 'flex';
     document.getElementById('btn-cancel').style.display = 'none';
-    if (generatedImagesGlobal.length > 1) {
-      document.getElementById('btn-zip').style.display = 'flex';
-    }
+    document.getElementById('btn-zip').style.display = generatedImagesGlobal.length > 1 ? 'flex' : 'none';
     activeAbortController = null;
   }
+  // Zurück-Navigation aus dem Browser-Cache: hängende Läufe beenden, Maske freigeben.
+  window.addEventListener('pageshow', e => {
+    if (!e.persisted) return;
+    batchCancelled = true;
+    batchLaufId++;
+    try { activeAbortController?.abort(); } catch {}
+    generierungFreigeben();
+    document.querySelectorAll('#gallery .status-overlay.loading').forEach(o => { o.innerHTML = '<span>Abgebrochen</span>'; });
+  });
 
   function zeichneKiSchalter(item, eintrag) {
     const knopf = item.querySelector('.btn-ki-kenn');
@@ -3700,6 +3727,11 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
   function cancelBatch() {
     batchCancelled = true;
     if (activeAbortController) activeAbortController.abort();
+    // Sofort freigeben, auch wenn eine Anfrage noch hängt; der alte Lauf schreibt danach nichts mehr in die Maske.
+    batchLaufId++;
+    generierungFreigeben();
+    document.querySelectorAll('#gallery .status-overlay.loading').forEach(o => { o.innerHTML = '<span>Abgebrochen</span>'; });
+    simpleLog('Generierung gestoppt.', 'warn');
   }
 
   async function downloadAllZip() {
