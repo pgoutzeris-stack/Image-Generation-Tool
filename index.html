@@ -3090,7 +3090,7 @@ Ein scharfes, hochwertiges Visual im angegebenen Seitenverhältnis. Klare Blickf
     if (/failed to fetch|load failed|networkerror|network error|netzwerk/.test(t)) return 'Keine Verbindung zum Server. Bitte Internet prüfen und erneut versuchen.';
     if (/nicht angemeldet|session|jwt|401|unauthori/.test(t)) return 'Sitzung abgelaufen. Bitte Seite neu laden.';
     if (/moderation|safety|content.?policy|rejected|abgelehnt|policy/.test(t)) return 'Der Bilddienst hat den Auftrag abgelehnt. Bitte den Prompt umformulieren.';
-    if (/402|guthaben|billing|insufficient|quota/.test(t)) return 'Das Guthaben beim Bilddienst ist aufgebraucht. Bitte Pano Bescheid geben.';
+    if (/402|guthaben|billing|insufficient|quota/.test(t)) return 'Das Guthaben beim Bilddienst ist aufgebraucht. Bitte einem Admin Bescheid geben.';
     if (/429|rate|too many|limit/.test(t)) return 'Der Bilddienst ist gerade ausgelastet. Bitte in einer Minute erneut versuchen.';
     if (/timeout|timed out|zeitüberschreitung|504/.test(t)) return 'Der Bilddienst hat zu lange gebraucht. Bitte erneut versuchen.';
     if (/zu groß|too large|413|payload/.test(t)) return 'Ein Bild ist zu groß. Bitte ein kleineres Bild verwenden.';
